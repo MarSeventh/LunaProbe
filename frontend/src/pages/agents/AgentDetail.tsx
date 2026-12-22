@@ -19,6 +19,7 @@ import { locationOf, locationText } from "@/lib/location";
 import { Agent } from "../../types/agents";
 import { useTranslation } from "react-i18next";
 import AgentCard from "../../components/AgentCard";
+import RenewalLine from "@/components/RenewalLine";
 import { toast } from "sonner"; // Added
 
 // 定义客户端状态颜色映射
@@ -251,6 +252,16 @@ const AgentDetail = () => {
                 </div>
               ))}
             </dl>
+            {agent.renewal && (
+              <div className="mt-5 grid min-w-0 gap-2 border-t pt-4">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <span>{t("renewal.info")}</span>
+                  {agent.renewal.provider && <span className="break-all font-medium text-foreground">{agent.renewal.provider}</span>}
+                  <span className="ml-auto">{t(agent.renewal.auto ? "renewal.auto" : "renewal.manual")}</span>
+                </div>
+                <RenewalLine info={agent.renewal} />
+              </div>
+            )}
           </Card>
           <Card className="p-5">
             <Flex direction="column" gap="2">

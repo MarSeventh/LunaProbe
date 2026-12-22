@@ -1,5 +1,6 @@
 import { locationOf, locationText } from "../lib/location";
 import CountryFlag from "./CountryFlag";
+import RenewalLine from "./RenewalLine";
 import { Link } from "react-router-dom";
 import type { ReactNode } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -361,6 +362,7 @@ export default function AgentStatusBar({
             <span className="max-w-32 truncate">{updatedAt}</span>
           </span>
         </div>
+        {actions && agent.renewal && <div className="mt-2.5"><RenewalLine info={agent.renewal} /></div>}
       </div>
     </article>
   );

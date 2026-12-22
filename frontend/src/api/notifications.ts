@@ -1,9 +1,19 @@
 import api from "./client";
+import type { RenewalRules } from "@/lib/renewal";
 import type {
   NotificationChannel,
   NotificationConfig,
   NotificationTemplate,
 } from "../types/notification";
+
+export async function getRenewalRules() {
+  const { data } = await api.get<{ rules: RenewalRules | null }>("/api/notifications/renewals");
+  return data.rules;
+}
+
+export async function saveRenewalRules(rules: RenewalRules) {
+  await api.put("/api/notifications/renewals", rules);
+}
 
 type BackendNotificationChannel = {
   id: number;

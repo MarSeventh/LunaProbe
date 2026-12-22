@@ -1,4 +1,6 @@
 import type { AgentLocation } from "../utils/location";
+import type { Renewal, RenewalRules } from "../../../shared/renewal";
+import { sql } from "drizzle-orm";
 import {
   int,
   sqliteTable,
@@ -116,12 +118,15 @@ export const agents = sqliteTable("agents", {
   os: text("os"),
   version: text("version"),
   keepalive: text("keepalive"),
+  renewal: text("renewal", { mode: "json" }).$type<Renewal>(),
   remark: text("remark"),
   geo_auto: text("geo_auto", { mode: "json" }).$type<AgentLocation>(),
   geo_override: text("geo_override", { mode: "json" }).$type<AgentLocation>(),
   group_name: text("group_name"),
   sort_order: int("sort_order").notNull().default(0),
-});
+}, table => ({
+  renewalOwner: index("agents_renewal_owner_idx").on(table.created_by).where(sql`renewal IS NOT NULL`),
+}));
 
 // 客户端资源指标表
 export const agentMetrics24h = sqliteTable(
@@ -213,6 +218,26 @@ export const notificationChannels = sqliteTable("notification_channels", {
   created_at: text("created_at").default("CURRENT_TIMESTAMP"),
   updated_at: text("updated_at").default("CURRENT_TIMESTAMP"),
 });
+
+export const renewalRules = sqliteTable("renewal_rules", {
+  user_id: int("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  config: text("config", { mode: "json" }).notNull().$type<RenewalRules>(),
+  created_at: text("created_at").notNull(),
+  updated_at: text("updated_at").notNull(),
+});
+
+export const renewalDeliveries = sqliteTable("renewal_deliveries", {
+  agent_id: int("agent_id").notNull().references(() => agents.id, { onDelete: "cascade" }),
+  channel_id: int("channel_id").notNull().references(() => notificationChannels.id, { onDelete: "cascade" }),
+  due: text("due").notNull(),
+  day: text("day").notNull(),
+  state: text("state").notNull(),
+  attempts: int("attempts").notNull(),
+  created_at: text("created_at").notNull(),
+  updated_at: text("updated_at").notNull(),
+}, table => ({
+  pk: primaryKey({ columns: [table.day, table.agent_id, table.channel_id, table.due] }),
+}));
 
 // 通知模板表
 export const notificationTemplates = sqliteTable("notification_templates", {

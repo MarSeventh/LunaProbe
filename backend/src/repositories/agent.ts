@@ -149,7 +149,7 @@ function buildAgentUpdate(id: number, changes: Partial<typeof agents.$inferInser
     ? sql`CASE WHEN ${isOffline} THEN ${now} ELSE ${agents.status_changed_at} END`
     : undefined;
   return db.update(agents)
-    .set({ ...changes, updated_at: now, status_changed_at: recoveredAt })
+    .set({ ...changes, updated_at: changes.status === "active" ? now : undefined, status_changed_at: recoveredAt })
     .where(eq(agents.id, id));
 }
 
@@ -161,6 +161,16 @@ export async function updateAgent(id: number, changes: Partial<typeof agents.$in
     console.error("更新客户端失败:", error);
     throw new Error("更新客户端失败");
   }
+}
+
+// 只延长到期日；保留其他标签页修改的价格、提醒和位置，不改最后心跳时间。
+export async function extendRenewal(id: number, owner: number, previous: string, due: string) {
+  const [changed] = await db.update(agents)
+    .set({ renewal: sql`json_set(${agents.renewal}, '$.due', ${due})` })
+    .where(and(eq(agents.id, id), eq(agents.created_by, owner),
+      sql`json_extract(${agents.renewal}, '$.due') = ${previous}`))
+    .returning({ id: agents.id });
+  return Boolean(changed);
 }
 
 // 删除客户端

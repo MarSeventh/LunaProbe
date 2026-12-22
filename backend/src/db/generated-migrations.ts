@@ -286,5 +286,30 @@ ALTER TABLE monitors ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;`
   {
     name: "0012_agent_status_change.sql",
     sql: `ALTER TABLE agents ADD COLUMN status_changed_at TEXT;`
+  },
+  {
+    name: "0013_agent_renewals.sql",
+    sql: `ALTER TABLE agents ADD COLUMN renewal TEXT;
+--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS renewal_rules (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  config TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS renewal_deliveries (
+  agent_id INTEGER NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+  channel_id INTEGER NOT NULL REFERENCES notification_channels(id) ON DELETE CASCADE,
+  due TEXT NOT NULL,
+  day TEXT NOT NULL,
+  state TEXT NOT NULL,
+  attempts INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (day, agent_id, channel_id, due)
+);
+--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS agents_renewal_owner_idx ON agents(created_by) WHERE renewal IS NOT NULL;`
   }
 ];

@@ -12,7 +12,7 @@ import {
   notificationSettings,
   notificationHistory,
 } from "../db/schema";
-import { eq, desc, asc, and, count, isNull, inArray } from "drizzle-orm";
+import { eq, desc, asc, and, count, isNull, inArray, or } from "drizzle-orm";
 
 // 获取指定用户的所有通知渠道
 export const getNotificationChannels = async (userId: number): Promise<
@@ -242,7 +242,8 @@ export const getGlobalSettings = async (userId: number): Promise<{
   const agentSettings = await db
     .select()
     .from(notificationSettings)
-    .where(and(eq(notificationSettings.target_type, "global-agent"), eq(notificationSettings.user_id, userId)));
+    .where(and(eq(notificationSettings.target_type, "global-agent"), eq(notificationSettings.user_id, userId)))
+    .orderBy(asc(notificationSettings.id)).limit(1);
 
   return {
     monitorSettings: monitorSettings[0],
@@ -279,10 +280,10 @@ export const getSpecificSettings = async (
 export const createOrUpdateSettings = async (
   settings: Omit<NotificationSettings, "id" | "created_at" | "updated_at">
 ): Promise<number> => {
-  // 确保target_id为0时使用isNull，否则使用eq
+  // 初始化数据使用 NULL，创建账号时使用 0。两者都是全局设置。
   const condition =
     settings.target_id === 0
-      ? isNull(notificationSettings.target_id)
+      ? or(isNull(notificationSettings.target_id), eq(notificationSettings.target_id, 0))
       : eq(notificationSettings.target_id, settings.target_id);
   // 先检查是否已存在相同的设置
   const existingSettings = await db
@@ -290,7 +291,7 @@ export const createOrUpdateSettings = async (
     .from(notificationSettings)
     .where(
       and(eq(notificationSettings.target_type, settings.target_type), eq(notificationSettings.user_id, settings.user_id), condition)
-    );
+    ).orderBy(asc(notificationSettings.id)).limit(1);
 
   if (existingSettings.length > 0) {
     const existingSetting = existingSettings[0];
@@ -312,7 +313,7 @@ export const createOrUpdateSettings = async (
         updated_at: new Date().toISOString(),
       })
       .where(eq(notificationSettings.id, existingSetting.id));
-    return existingSettings.id;
+    return existingSetting.id;
   } else {
     // 如果不存在则创建
     const result = await db

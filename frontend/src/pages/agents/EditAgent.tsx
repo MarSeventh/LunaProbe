@@ -11,6 +11,8 @@ import centers from "../../../../shared/countries.json";
 import { countryName, locationText } from "../../lib/location";
 import CountryFlag from "@/components/CountryFlag";
 import type { AgentLocation } from "../../types/agents";
+import type { Renewal } from "@/lib/renewal";
+import RenewalFields from "./RenewalFields";
 
 const EditAgent = () => {
   const navigate = useNavigate();
@@ -39,6 +41,8 @@ const EditAgent = () => {
   });
   const { t, i18n } = useTranslation();
   const [manual, setManual] = useState(false);
+  const [renewal, setRenewal] = useState<Renewal | null>(null);
+  const [renewalChanged, setRenewalChanged] = useState(false);
   const [detected, setDetected] = useState<AgentLocation | null>(null);
   const [geo, setGeo] = useState({ country: "", city: "", latitude: "", longitude: "" });
   const countries = React.useMemo(() => Object.keys(centers)
@@ -61,6 +65,8 @@ const EditAgent = () => {
       const agent = response.agent;
       setNotFound(false);
       setDetected(agent.geo_auto ?? null);
+      setRenewal(agent.renewal ?? null);
+      setRenewalChanged(false);
       setManual(!!agent.geo_override);
       const point = agent.geo_override ?? agent.geo_auto;
       setGeo({
@@ -92,8 +98,11 @@ const EditAgent = () => {
     }
     setLoading(true);
 
-    // 准备提交数据 - 包含名称和备注
     const payload = {
+      ...(renewalChanged && {
+        renewal: renewal && (renewal.due || renewal.provider.trim() || renewal.amount !== null || renewal.months || renewal.auto)
+          ? renewal : null,
+      }),
       name: formData.name,
       remark: formData.remark,
       geo_override: manual ? { ...geo, latitude: Number(geo.latitude), longitude: Number(geo.longitude) } : null,
@@ -221,8 +230,13 @@ const EditAgent = () => {
                 )}
               </fieldset>
 
+              <RenewalFields key={id} value={renewal} onChange={next => {
+                setRenewal(next);
+                setRenewalChanged(true);
+              }} />
               <Flex justify="end" mt="4" gap="2">
                 <Button
+                  type="button"
                   variant="secondary"
                   onClick={handleGoBack}
                 >

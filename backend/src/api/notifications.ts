@@ -1,9 +1,24 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { AppEnv } from "../models/db";
+import { getRenewalRules, saveRenewalRules } from "../repositories/renewal";
+import { rulesSchema } from "../models/renewal";
 import * as NotificationService from "../services/NotificationService";
 
 const notifications = new Hono<AppEnv>();
+
+notifications.get("/renewals", async c => {
+  const rules = await getRenewalRules(c.get("jwtPayload").id);
+  return c.json({ rules });
+});
+
+notifications.put("/renewals", async c => {
+  const parsed = rulesSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success || !await saveRenewalRules(c.get("jwtPayload").id, parsed.data)) {
+    return c.json({ success: false, message: "到期提醒设置无效" }, 400);
+  }
+  return c.json({ success: true });
+});
 
 // 获取通知配置
 notifications.get("/", async (c) => {

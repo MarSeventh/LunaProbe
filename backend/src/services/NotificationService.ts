@@ -427,7 +427,7 @@ function registerSender(type: string, sender: NotificationSender) {
  * 这个函数现在只负责查找和调用，不再关心具体实现。
  * "The point of interfaces is that you don't have to care."
  */
-async function sendNotificationByChannel(
+export async function sendNotificationByChannel(
   channel: models.NotificationChannel,
   subject: string,
   content: string

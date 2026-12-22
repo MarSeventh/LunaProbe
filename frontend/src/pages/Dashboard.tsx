@@ -1,4 +1,5 @@
 import StatusHeatmap from "../components/StatusHeatmap";
+import { billingClock, matchesRenewal } from "@/lib/renewal";
 import ServerGlobe from "../components/ServerGlobe";
 import { useCallback, useEffect, useState } from "react";
 import { Globe, RefreshCw, Server } from "lucide-react";
@@ -67,6 +68,8 @@ export default function Dashboard() {
       label: paused ? "sites.paused" : good ? "monitors.status.up" : bad ? "monitors.status.down" : "monitor.status.pending",
     };
   });
+  const { today } = billingClock();
+  const dueSoon = data?.agents.filter(host => matchesRenewal(host.renewal, "soon", today)).length;
   const servers = (data?.agents ?? []).map(item => {
     const good = ["online", "active"].includes(item.status);
     const bad = ["offline", "inactive"].includes(item.status);
@@ -113,6 +116,7 @@ export default function Dashboard() {
             icon={Server}
             title={t("navbar.agentMonitors")}
             path="/agents"
+            dueSoon={dueSoon}
             addLabel={t("agents.create")}
             total={data.agents.length}
             healthyLabel={t("agent.status.online")}

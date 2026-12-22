@@ -1,6 +1,7 @@
 import { manualLocation, type AgentLocation } from "../utils/location";
 import { Bindings } from "../models/db";
 import type { Agent } from "../models/agent";
+import { renewalSchema } from "../models/renewal";
 import * as AgentRepository from "../repositories";
 import { generateToken, verifyToken } from "../utils/jwt";
 import { handleAgentStatusNotification, handleAgentThresholdNotification } from "../jobs/agent-task";
@@ -131,6 +132,7 @@ export async function updateAgentService(
   userId: number,
   agentId: number,
   updateData: {
+    renewal?: unknown;
     geo_override?: unknown;
     name?: string;
     hostname?: string;
@@ -155,6 +157,11 @@ export async function updateAgentService(
     }
 
     const changes: Partial<Agent> = {};
+    if (updateData.renewal !== undefined) {
+      const parsed = renewalSchema.nullable().safeParse(updateData.renewal);
+      if (!parsed.success) return { success: false, message: "续费信息无效", status: 400 };
+      changes.renewal = parsed.data;
+    }
     if (updateData.geo_override !== undefined) {
       const parsed = manualLocation.nullable().safeParse(updateData.geo_override);
       if (!parsed.success) return { success: false, message: "位置数据无效", status: 400 };
@@ -164,6 +171,9 @@ export async function updateAgentService(
     if (typeof updateData.name === "string") changes.name = updateData.name.trim();
     for (const field of ["hostname", "os", "version", "status", "remark"] as const) {
       if (updateData[field] !== undefined) changes[field] = updateData[field] ?? null;
+    }
+    if (!Object.keys(changes).length) {
+      return { success: false, message: "缺少需要更新的字段", status: 400 };
     }
     const { token, ...updatedAgent } = await AgentRepository.updateAgent(agentId, changes);
 

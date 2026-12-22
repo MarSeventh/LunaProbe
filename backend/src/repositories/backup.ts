@@ -1,4 +1,5 @@
 import { automaticLocation, manualLocation } from "../utils/location";
+import { renewalSchema, rulesSchema } from "../models/renewal";
 import { getTableName } from "drizzle-orm";
 import * as schema from "../db/schema";
 import type { D1Database } from "../models/db";
@@ -9,6 +10,7 @@ const core = [
   schema.statusPageConfig, schema.statusPageAgents, schema.statusPageMonitors,
   schema.notificationChannels, schema.notificationTemplates,
   schema.notificationSettings, schema.monitorDailyStats,
+  schema.renewalRules, schema.renewalDeliveries,
 ].map((table) => getTableName(table));
 
 export const history = [
@@ -97,6 +99,17 @@ function checkRows(rows: Row[], fields: string[]) {
 
 export async function validateSnapshot(db: D1Database, snapshot: Snapshot) {
   const columns = await readColumns(db);
+  // 0013 以前的备份没有续费资料和提醒记录。
+  if (snapshot.columns.agents && !snapshot.columns.agents.includes("renewal") &&
+      snapshot.data.agents && !snapshot.data.renewal_rules && !snapshot.data.renewal_deliveries) {
+    snapshot.columns.agents.push("renewal");
+    snapshot.columns.agents.sort();
+    for (const row of snapshot.data.agents) row.renewal = null;
+    for (const name of ["renewal_rules", "renewal_deliveries"]) {
+      snapshot.columns[name] = columns[name];
+      snapshot.data[name] = [];
+    }
+  }
   if (Object.keys(snapshot.data).length !== core.length ||
       Object.keys(snapshot.history).length !== history.length ||
       Object.keys(snapshot.columns).length !== tables.length) {
@@ -151,6 +164,14 @@ export async function validateSnapshot(db: D1Database, snapshot: Snapshot) {
     } catch {
       throw new InvalidBackup("主机位置数据无效");
     }
+  }
+  try {
+    for (const row of snapshot.data.agents) {
+      if (row.renewal !== null) renewalSchema.parse(JSON.parse(String(row.renewal)));
+    }
+    for (const row of snapshot.data.renewal_rules) rulesSchema.parse(JSON.parse(String(row.config)));
+  } catch {
+    throw new InvalidBackup("续费信息或到期提醒配置无效");
   }
   const { users, settings, monitor_daily_stats } = snapshot.data;
   if (!users.some(user => user.role === "admin" && user.username &&
