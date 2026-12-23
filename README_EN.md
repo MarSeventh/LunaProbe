@@ -6,8 +6,9 @@
 
 **LunaProbe** is a lightweight, self-hosted monitoring platform built on Cloudflare. It brings together website monitoring, server and subscription management, and smart alerts.
 
-[![Agent release](https://img.shields.io/github/v/release/MarSeventh/LunaProbe?label=Agent&color=008f82)](https://github.com/MarSeventh/LunaProbe/releases/latest)
-[![Deploy to Cloudflare](https://github.com/MarSeventh/LunaProbe/actions/workflows/deploy.yml/badge.svg?branch=main)](https://github.com/MarSeventh/LunaProbe/actions/workflows/deploy.yml)
+[![Agent release](https://img.shields.io/github/v/release/MarSeventh/LunaProbe?label=Agent&color=2675cc)](https://github.com/MarSeventh/LunaProbe/releases/latest)
+[![Total downloads](https://img.shields.io/github/downloads/MarSeventh/LunaProbe/total?label=downloads&color=008f82)](https://github.com/MarSeventh/LunaProbe/releases)
+[![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/workers/)
 [![MIT License](https://img.shields.io/badge/license-MIT-5966c3)](./LICENSE)
 
 [简体中文](./README.md) · English
@@ -52,19 +53,13 @@
 
 ## Quick start
 
-Create a Cloudflare account, [fork LunaProbe](https://github.com/MarSeventh/LunaProbe/fork) and enable GitHub Actions in your fork. A Cloudflare Worker runs the dashboard and scheduled checks. D1 stores your monitoring data.
+For a new dashboard, choose either Cloudflare's deploy button or GitHub Actions.
 
-### 1. Configure Cloudflare
-
-1. Create a **D1 database** and note its name and database ID.
-2. In **Workers & Pages**, create a blank Worker. In your fork, set `name` at the top of [wrangler.toml](./wrangler.toml) to that Worker's name. Leave the D1 placeholders intact.
-3. Run the following command locally **twice** to generate two different secrets, each with 64 lowercase hexadecimal characters.
+First, run this command locally **twice** to generate separate values for `JWT_SECRET` and `AGENT_SECRET`:
 
 ```bash
 openssl rand -hex 32
 ```
-
-Open the Worker's **Settings → Variables and Secrets**, add both values as **Secret** entries, then save and deploy.
 
 | Worker secret | Purpose |
 | --- | --- |
@@ -73,7 +68,17 @@ Open the Worker's **Settings → Variables and Secrets**, add both values as **S
 
 Set these secrets in Cloudflare only. Keep a secure copy separate from your repository and GitHub Actions.
 
-### 2. Configure GitHub Actions
+### Option 1: Deploy with Cloudflare
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/MarSeventh/LunaProbe)
+
+Connect GitHub, confirm the names of your new repository, Worker and D1 database, and enter both secrets. Cloudflare creates and binds the database, then builds and deploys the dashboard. Once deployed, [sign in](#sign-in).
+
+### Option 2: Deploy with GitHub Actions
+
+1. [Fork LunaProbe](https://github.com/MarSeventh/LunaProbe/fork) and enable GitHub Actions in your fork.
+2. Create a **D1 database** in Cloudflare and note its name and ID. Create a blank Worker in **Workers & Pages** and set `name` at the top of [wrangler.toml](./wrangler.toml) in your fork to match it.
+3. In the Worker's **Settings → Variables and Secrets**, add both values as **Secret** entries, then save and deploy.
 
 In **your fork → Settings → Secrets and variables → Actions → New repository secret**, add the following:
 
@@ -81,12 +86,12 @@ In **your fork → Settings → Secrets and variables → Actions → New reposi
 | --- | --- |
 | `CF_ACCOUNT_ID` | Cloudflare account ID |
 | `CF_API_TOKEN` | Cloudflare API token with permission to read and deploy the target Worker |
-| `D1_DATABASE_NAME` | Database name from step 1 |
+| `D1_DATABASE_NAME` | Name of the D1 database you created |
 | `D1_DATABASE_ID` | ID of that same database |
 
 Go to **Actions → Deploy to Cloudflare → Run workflow** and select `main`. Future pushes to `main` also run the [deployment workflow](./.github/workflows/deploy.yml). When it finishes, open the Worker's HTTPS URL in Cloudflare.
 
-### 3. Sign in
+### Sign in
 
 LunaProbe initializes the database automatically on first use.
 
