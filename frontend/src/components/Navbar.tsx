@@ -1,6 +1,6 @@
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { LayoutDashboard, ChevronDown, Globe, LogOut, Server, Settings, UserRound } from "lucide-react";
+import { LayoutDashboard, CalendarSync, ChevronDown, Globe, LogOut, Server, Settings, UserRound } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui";
 import { useAuth } from "../providers/AuthProvider";
 import LanguageSelector from "./LanguageSelector";
@@ -11,6 +11,7 @@ const navigation = [
   { path: "/dashboard", icon: LayoutDashboard, label: "nav.home" },
   { path: "/monitors", icon: Globe, label: "nav.sites" },
   { path: "/agents", icon: Server, label: "nav.hosts" },
+  { path: "/subscriptions", icon: CalendarSync, label: "nav.subscriptions" },
   { path: "/settings", icon: Settings, label: "nav.settings" },
 ];
 

@@ -35,7 +35,7 @@ import {
 import { PlusIcon } from "@radix-ui/react-icons";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
-import { Globe, Server } from "lucide-react";
+import { CalendarSync, Globe, Server } from "lucide-react";
 import {
   getNotificationConfig,
   saveNotificationSettings,
@@ -51,6 +51,8 @@ import type {
   NotificationChannel as ApiNotificationChannel,
   NotificationTemplate as ApiNotificationTemplate,
 } from "../../types/notification";
+import SubscriptionNotificationFields from "@/components/SubscriptionNotificationFields";
+import { subscriptionTemplate } from "../../../../shared/subscriptions";
 import NotificationFields from "@/components/NotificationFields";
 import { reminderTemplate } from "@/lib/renewal";
 
@@ -159,7 +161,7 @@ const NotificationsConfig = () => {
   const handleSave = async () => {
     if (!settings || saving) return;
     const activeIds = new Set(activeChannels.map(channel => channel.id));
-    if ([settings.monitors, settings.agents].some(rules =>
+    if ([settings.monitors, settings.agents, settings.subscriptions].some(rules =>
       rules.enabled && !rules.channels.some(id => activeIds.has(id)))) {
       toast.error(t("notifications.channels.selectChannels"));
       return;
@@ -378,8 +380,13 @@ const NotificationsConfig = () => {
         setSettings(previous => {
           if (!previous) return null;
           const keep = (id: number) => id !== selectedChannelId;
+          const remaining = previous.subscriptions.channels.filter(keep);
           return {
             monitors: { ...previous.monitors, channels: previous.monitors.channels.filter(keep) },
+            subscriptions: {
+              ...previous.subscriptions, channels: remaining,
+              enabled: previous.subscriptions.enabled && remaining.length > 0,
+            },
             agents: { ...previous.agents, channels: previous.agents.channels.filter(keep) },
           };
         });
@@ -594,7 +601,7 @@ const NotificationsConfig = () => {
                     <Flex direction="column" gap="3">
                       <Flex justify="between" align="center" wrap="wrap" gap="2">
                         <Flex gap="2" align="center" wrap="wrap">
-                          <Text weight="medium">{template.type === "renewal" ? t("renewal.template") : template.name}</Text>
+                          <Text weight="medium">{template.type === "subscription" ? t("subs.template") : template.type === "renewal" ? t("renewal.template") : template.name}</Text>
                           {template.isDefault && (
                             <Text size="1">
                               {t("notifications.templates.defaultTemplate")}
@@ -621,7 +628,8 @@ const NotificationsConfig = () => {
                         <Text size="2" weight="medium">
                           {t("notifications.templates.subject")}:
                         </Text>
-                        <Text size="2">{template.type === "renewal" && template.subject === reminderTemplate.subject
+                        <Text size="2">{template.type === "subscription" && template.subject === subscriptionTemplate.subject
+                          ? t("subs.template") : template.type === "renewal" && template.subject === reminderTemplate.subject
                           ? t("renewal.template") : template.subject}</Text>
                       </Box>
                       <Box>
@@ -646,9 +654,9 @@ const NotificationsConfig = () => {
     return (
       <form id="global-notifications" className="grid min-w-0 gap-4 py-3"
         onSubmit={event => { event.preventDefault(); handleSave(); }}>
-        {(["monitors", "agents"] as const).map(key => {
+        {(["monitors", "agents", "subscriptions"] as const).map(key => {
           const value = settings[key];
-          const Icon = key === "agents" ? Server : Globe;
+          const Icon = key === "subscriptions" ? CalendarSync : key === "agents" ? Server : Globe;
           const title = t("notifications.settings." + key);
           return (
             <fieldset key={key} disabled={saving}
@@ -658,10 +666,14 @@ const NotificationsConfig = () => {
                 <Switch checked={value.enabled}
                   onCheckedChange={enabled => setSettings({ ...settings, [key]: { ...value, enabled } })} />
               </label>
-              {value.enabled && (
-                <NotificationFields value={value} channels={channels}
+              {value.enabled && (key === "subscriptions" ? (
+                <SubscriptionNotificationFields value={settings.subscriptions} channels={channels}
+                  onManageChannels={() => setTab("channels")}
+                  onChange={subscriptions => setSettings({ ...settings, subscriptions })} />
+              ) : (
+                <NotificationFields value={settings[key]} channels={channels}
                   onChange={rules => setSettings({ ...settings, [key]: rules })} />
-              )}
+              ))}
             </fieldset>
           );
         })}
@@ -861,9 +873,11 @@ const NotificationsConfig = () => {
 
   // 渲染模板对话框
   const renderTemplateDialog = () => {
-    const isRenewal = templateForm.type === "renewal";
+    const isSubscription = templateForm.type === "subscription";
+    const isRenewal = templateForm.type === "renewal" || isSubscription;
+    const defaultText = isSubscription ? subscriptionTemplate.content : reminderTemplate.content;
     const variables = isRenewal
-      ? ["name", "region", "provider", "due", "remaining", "price", "cycle", "auto"]
+      ? ["name", isSubscription ? "category" : "region", "provider", "due", "remaining", "price", "cycle", "auto"]
           .map(key => ({ key, value: "${" + key + "}" }))
       : templateVariables;
     return (
@@ -873,7 +887,7 @@ const NotificationsConfig = () => {
       >
         <DialogContent className="dialog-form" aria-describedby={undefined}>
           <DialogTitle>
-            {isRenewal ? t("renewal.template") : selectedTemplate
+            {isRenewal ? t(isSubscription ? "subs.template" : "renewal.template") : selectedTemplate
               ? t("notifications.templates.edit")
               : t("notifications.templates.add")}
           </DialogTitle>
@@ -916,7 +930,7 @@ const NotificationsConfig = () => {
             <TextArea
               ref={contentTextAreaRef}
               aria-label={t("notifications.templates.content")}
-              placeholder={isRenewal ? reminderTemplate.content : t("notifications.templates.content")}
+              placeholder={isRenewal ? defaultText : t("notifications.templates.content")}
               maxLength={isRenewal ? 500 : undefined}
               value={templateForm.content}
               onChange={(e) =>
@@ -944,8 +958,8 @@ const NotificationsConfig = () => {
             </Box>
           </div>
           <DialogFooter>
-            {isRenewal && <Button variant="secondary" className="mr-auto" disabled={templateForm.content === reminderTemplate.content}
-              onClick={() => setTemplateForm({ ...templateForm, content: reminderTemplate.content })}>{t("renewal.resetTemplate")}</Button>}
+            {isRenewal && <Button variant="secondary" className="mr-auto" disabled={templateForm.content === defaultText}
+              onClick={() => setTemplateForm({ ...templateForm, content: defaultText })}>{t("renewal.resetTemplate")}</Button>}
             <DialogClose asChild>
               <Button variant="ghost">{t("common.cancel")}</Button>
             </DialogClose>

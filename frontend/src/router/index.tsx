@@ -19,6 +19,7 @@ function LegacyUsers() {
 }
 
 const Backups = lazy(() => import("../pages/settings/Backups"));
+const Subscriptions = lazy(() => import("../pages/subscriptions/Subscriptions"));
 // 懒加载页面组件
 const NotFound = lazy(() => import("../pages/NotFound"));
 
@@ -59,6 +60,7 @@ function RequireSession() {
 // 需要授权的路由
 const protectedRoutes: RouteObject[] = [
   { path: "/", element: <Dashboard /> },
+  { path: "/subscriptions", element: <Subscriptions /> },
   {
     path: "/dashboard",
     element: <Dashboard />,

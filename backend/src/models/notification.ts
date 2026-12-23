@@ -1,4 +1,5 @@
 import { defaultReminder, type ReminderRule } from "../../../shared/renewal";
+import { defaultSubscriptionRules, type SubscriptionRules } from "../../../shared/subscriptions";
 import type { GlobalRules, AgentRules, MonitorRules } from "../../../shared/notifications";
 
 // 通知渠道类型定义
@@ -92,6 +93,14 @@ function commonRules(row?: NotificationSettings | null) {
 
 export function monitorRules(row?: NotificationSettings | null): MonitorRules {
   return { ...commonRules(row), onDown: row ? !!row.on_down : true };
+}
+
+export function subscriptionRules(row?: NotificationSettings | null): SubscriptionRules {
+  return {
+    enabled: !!row?.enabled,
+    channels: channelIds(row?.channels),
+    reminder: row?.renewal_reminder ?? defaultSubscriptionRules.reminder,
+  };
 }
 
 export function agentRules(row?: NotificationSettings | null): AgentRules {

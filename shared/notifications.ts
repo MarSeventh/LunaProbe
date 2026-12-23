@@ -1,4 +1,5 @@
 import type { ReminderRule } from "./renewal";
+import type { SubscriptionRules } from "./subscriptions";
 
 interface AlertRules {
   enabled: boolean;
@@ -22,6 +23,7 @@ export interface AgentRules extends AlertRules {
 }
 
 export interface GlobalRules {
+  subscriptions: SubscriptionRules;
   monitors: MonitorRules;
   agents: AgentRules;
 }

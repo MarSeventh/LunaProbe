@@ -5,11 +5,12 @@ import { Button, Input, Select, SelectContent, SelectItem, SelectTrigger, Select
 import type { ReminderSchedule } from "@/lib/renewal";
 
 interface ReminderScheduleFieldsProps {
+  subscription?: boolean;
   value: ReminderSchedule;
   onChange: (value: ReminderSchedule) => void;
 }
 
-export default function ReminderScheduleFields({ value, onChange }: ReminderScheduleFieldsProps) {
+export default function ReminderScheduleFields({ value, onChange, subscription }: ReminderScheduleFieldsProps) {
   const { t } = useTranslation();
   const [custom, setCustom] = useState("");
   const choices = [...new Set([30, 14, 7, 3, 1, 0, ...value.days])].sort((a, b) => b - a);
@@ -83,7 +84,7 @@ export default function ReminderScheduleFields({ value, onChange }: ReminderSche
       <div className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
         {(["overdue", "includeAuto"] as const).map(field => (
           <label key={field} className="flex items-center justify-between gap-3">
-            {t("renewal." + field)}
+            {t(subscription && field === "includeAuto" ? "subs.includeAuto" : "renewal." + field)}
             <Switch checked={value[field]} onCheckedChange={checked => onChange({ ...value, [field]: checked })} />
           </label>
         ))}

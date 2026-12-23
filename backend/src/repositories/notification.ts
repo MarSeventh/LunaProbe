@@ -1,4 +1,4 @@
-import { agentRules, monitorRules } from "../models/notification";
+import { agentRules, monitorRules, subscriptionRules } from "../models/notification";
 import {
   NotificationChannel,
   NotificationTemplate,
@@ -12,6 +12,7 @@ import {
   notificationTemplates,
   notificationSettings,
   notificationHistory,
+  subscriptions,
 } from "../db/schema";
 import { eq, desc, asc, and, count, isNull, inArray, or, sql, type SQL } from "drizzle-orm";
 
@@ -85,44 +86,33 @@ export const deleteNotificationChannel = async (
   userId: number
 ): Promise<boolean> => {
   try {
-    // 先删除通知历史记录表中的关联记录
-    await db
-      .delete(notificationHistory)
-      .where(eq(notificationHistory.channel_id, id));
+    if (!await getNotificationChannelById(id, userId)) return false;
 
-    // 再检查并更新属于该用户的通知设置中的channels列表
-    const allSettings = await db.select().from(notificationSettings).where(eq(notificationSettings.user_id, userId));
-
-    // 遍历所有设置，从channels列表中移除要删除的渠道ID
-    if (allSettings && allSettings.length > 0) {
-      for (const setting of allSettings) {
-        try {
-          const channelsList = JSON.parse(setting.channels || "[]");
-          const newChannelsList = channelsList.filter(
-            (channelId: number) => channelId !== id
-          );
-
-          // 如果列表变化了，更新数据库
-          if (JSON.stringify(channelsList) !== JSON.stringify(newChannelsList)) {
-            await db
-              .update(notificationSettings)
-              .set({
-                channels: JSON.stringify(newChannelsList),
-              })
-              .where(eq(notificationSettings.id, setting.id));
-          }
-        } catch (error) {
-          console.error("解析通知设置渠道列表出错:", error);
-        }
-      }
-    }
-
-    // 最后删除通知渠道本身
-    await db
-      .delete(notificationChannels)
-      .where(and(eq(notificationChannels.id, id), eq(notificationChannels.created_by, userId))); // 增加用户ID校验
-
-    return true; // 假设没有错误就是成功
+    // 独立订阅失去最后一个渠道时明确关闭，不能回退到全局渠道。
+    const channels = sql`json_extract(details, '$.notification.channels')`;
+    const remaining = sql`(SELECT json_group_array(value) FROM json_each(${channels}) WHERE value != ${id})`;
+    const settingsChannels = sql`CASE WHEN json_valid(channels) THEN channels ELSE '[]' END`;
+    const now = new Date().toISOString();
+    await db.batch([
+      db.delete(notificationHistory).where(eq(notificationHistory.channel_id, id)),
+      db.update(notificationSettings).set({
+        channels: sql`(SELECT json_group_array(value) FROM json_each(${settingsChannels}) WHERE value != ${id})`,
+        enabled: sql`CASE WHEN target_type = 'global-subscription' AND json_array_length(${settingsChannels}) = 1
+          THEN 0 ELSE enabled END`,
+        updated_at: now,
+      }).where(and(eq(notificationSettings.user_id, userId),
+        sql`${id} IN (SELECT value FROM json_each(${settingsChannels}))`)),
+      db.update(subscriptions).set({
+        details: sql`CASE WHEN json_array_length(${channels}) = 1
+          THEN json_set(details, '$.notification.channels', json('[]'), '$.notification.enabled', json('false'))
+          ELSE json_set(details, '$.notification.channels', json(${remaining})) END`,
+        revision: sql`revision + 1`,
+        updated_at: now,
+      }).where(and(eq(subscriptions.created_by, userId),
+        sql`${id} IN (SELECT value FROM json_each(${channels}))`)),
+      db.delete(notificationChannels).where(and(eq(notificationChannels.id, id), eq(notificationChannels.created_by, userId))),
+    ]);
+    return true;
   } catch (error) {
     console.error("删除通知渠道失败:", error);
     return false;
@@ -231,25 +221,15 @@ export const deleteNotificationTemplate = async (
 
 
 // 获取指定用户的全局通知设置
-export const getGlobalSettings = async (userId: number): Promise<{
-  monitorSettings: NotificationSettings | null;
-  agentSettings: NotificationSettings | null;
-}> => {
-  const monitorSettings = await db
-    .select()
-    .from(notificationSettings)
-    .where(and(eq(notificationSettings.target_type, "global-monitor"), eq(notificationSettings.user_id, userId)))
-    .orderBy(asc(notificationSettings.id)).limit(1);
-
-  const agentSettings = await db
-    .select()
-    .from(notificationSettings)
-    .where(and(eq(notificationSettings.target_type, "global-agent"), eq(notificationSettings.user_id, userId)))
-    .orderBy(asc(notificationSettings.id)).limit(1);
-
+export const getGlobalSettings = async (userId: number) => {
+  const rows: NotificationSettings[] = await db.select().from(notificationSettings)
+    .where(and(eq(notificationSettings.user_id, userId),
+      inArray(notificationSettings.target_type, ["global-monitor", "global-agent", "global-subscription"])))
+    .orderBy(asc(notificationSettings.id));
   return {
-    monitorSettings: monitorSettings[0],
-    agentSettings: agentSettings[0],
+    monitorSettings: rows.find(row => row.target_type === "global-monitor") ?? null,
+    agentSettings: rows.find(row => row.target_type === "global-agent") ?? null,
+    subscriptionSettings: rows.find(row => row.target_type === "global-subscription") ?? null,
   };
 };
 
@@ -421,6 +401,7 @@ export const getNotificationConfig = async (userId: number): Promise<Notificatio
     settings: {
       monitors: monitorRules(global.monitorSettings),
       agents: agentRules(global.agentSettings),
+      subscriptions: subscriptionRules(global.subscriptionSettings),
     },
   };
 };

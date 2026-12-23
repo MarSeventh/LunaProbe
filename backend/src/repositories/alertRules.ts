@@ -5,6 +5,8 @@ import { agentRules, monitorRules } from "../models/notification";
 import { db } from "../config";
 import { agents, monitors, notificationChannels, notificationSettings } from "../db/schema";
 import { reminderSchema } from "../models/renewal";
+import { subscriptionRulesSchema } from "../models/subscription";
+import type { SubscriptionRules } from "../../../shared/subscriptions";
 import { getGlobalSettings, effectiveSettings } from "./notification";
 
 const threshold = z.number().int().min(0).max(100);
@@ -59,14 +61,14 @@ export async function itemNotifications(userId: number, type: Target, id: number
   };
 }
 
-async function ownsChannels(userId: number, ids: number[]) {
+export async function ownsChannels(userId: number, ids: number[]) {
   if (!ids.length) return true;
   const rows = await db.select({ id: notificationChannels.id }).from(notificationChannels)
     .where(and(eq(notificationChannels.created_by, userId), inArray(notificationChannels.id, ids)));
   return rows.length === ids.length;
 }
 
-function replaceRules(userId: number, type: Target, id: number, rules?: AgentRules | MonitorRules) {
+function replaceRules(userId: number, type: Target | "subscription", id: number, rules?: AgentRules | MonitorRules | SubscriptionRules) {
   const target = id ? type : "global-" + type;
   const remove = db.delete(notificationSettings).where(and(
     eq(notificationSettings.user_id, userId), eq(notificationSettings.target_type, target),
@@ -79,9 +81,9 @@ function replaceRules(userId: number, type: Target, id: number, rules?: AgentRul
   const insert = db.insert(notificationSettings).values({
     user_id: userId, target_type: target, target_id: id,
     enabled: Number(rules.enabled),
-    renewal_reminder: host?.reminder ?? null,
+    renewal_reminder: "reminder" in rules ? rules.reminder : null,
     on_down: Number("onDown" in rules && rules.onDown),
-    on_recovery: Number(rules.onRecovery),
+    on_recovery: Number("onRecovery" in rules && rules.onRecovery),
     on_offline: Number(!!host?.onOffline),
     on_cpu_threshold: Number(!!host?.onCpuThreshold), cpu_threshold: host?.cpuThreshold,
     on_memory_threshold: Number(!!host?.onMemoryThreshold), memory_threshold: host?.memoryThreshold,
@@ -110,14 +112,17 @@ export async function itemRuleStatements(userId: number, type: Target, id: numbe
 }
 
 export async function saveGlobalRules(userId: number, input: unknown) {
-  const parsed = z.object({ monitors: monitor, agents: agent }).safeParse(input);
+  const parsed = z.object({
+    monitors: monitor, agents: agent, subscriptions: subscriptionRulesSchema.optional(),
+  }).safeParse(input);
   if (!parsed.success) return false;
-  const { monitors, agents } = parsed.data;
-  const ids = [...new Set([...monitors.channels, ...agents.channels])];
+  const { monitors, agents, subscriptions } = parsed.data;
+  const ids = [...new Set([...monitors.channels, ...agents.channels, ...(subscriptions?.channels ?? [])])];
   if (!await ownsChannels(userId, ids)) return false;
   await db.batch([
     ...replaceRules(userId, "monitor", 0, monitors),
     ...replaceRules(userId, "agent", 0, agents),
+    ...(subscriptions ? replaceRules(userId, "subscription", 0, subscriptions) : []),
   ]);
   return true;
 }

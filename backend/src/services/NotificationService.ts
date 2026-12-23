@@ -1,4 +1,5 @@
 import { reminderTemplate } from "../../../shared/renewal";
+import { subscriptionTemplate } from "../../../shared/subscriptions";
 import * as models from "../models";
 import * as repositories from "../repositories";
 
@@ -847,6 +848,9 @@ export async function createDefaultNotificationSettingsForUser(userId: number): 
 
     await repositories.createNotificationTemplate({
       ...reminderTemplate, is_default: true, created_by: userId,
+    });
+    await repositories.createNotificationTemplate({
+      ...subscriptionTemplate, is_default: true, created_by: userId,
     });
 
     // 创建默认通知设置，用户自行选择接收渠道

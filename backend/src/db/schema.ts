@@ -1,4 +1,5 @@
 import type { AgentLocation } from "../utils/location";
+import type { SubscriptionDetails } from "../../../shared/subscriptions";
 import type { Renewal, ReminderRule } from "../../../shared/renewal";
 import { sql } from "drizzle-orm";
 import {
@@ -218,6 +219,50 @@ export const notificationChannels = sqliteTable("notification_channels", {
   created_at: text("created_at").default("CURRENT_TIMESTAMP"),
   updated_at: text("updated_at").default("CURRENT_TIMESTAMP"),
 });
+
+export const subscriptions = sqliteTable("subscriptions", {
+  id: int("id").primaryKey({ autoIncrement: true }),
+  created_by: int("created_by").notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  due: text("due").notNull(),
+  enabled: int("enabled", { mode: "boolean" }).notNull(),
+  auto: int("auto", { mode: "boolean" }).notNull(),
+  anchor: int("anchor").notNull(),
+  revision: int("revision").notNull().default(1),
+  details: text("details", { mode: "json" }).$type<SubscriptionDetails>().notNull(),
+  created_at: text("created_at").notNull(),
+  updated_at: text("updated_at").notNull(),
+}, table => ({
+  owner: index("subscriptions_owner_due_idx").on(table.created_by, table.due),
+  automatic: index("subscriptions_auto_due_idx").on(table.enabled, table.auto, table.due),
+}));
+
+export const subscriptionPayments = sqliteTable("subscription_payments", {
+  id: int("id").primaryKey({ autoIncrement: true }),
+  subscriptionId: int("subscription_id").notNull().references(() => subscriptions.id, { onDelete: "cascade" }),
+  date: text("date").notNull(),
+  due: text("due").notNull(),
+  amount: real("amount").notNull(),
+  currency: text("currency").notNull(),
+  automatic: int("automatic", { mode: "boolean" }).notNull(),
+  created_at: text("created_at").notNull(),
+  updated_at: text("updated_at").notNull(),
+}, table => ({
+  owner: index("subscription_payments_owner_idx").on(table.subscriptionId, table.date),
+}));
+
+export const subscriptionDeliveries = sqliteTable("subscription_deliveries", {
+  subscription_id: int("subscription_id").notNull().references(() => subscriptions.id, { onDelete: "cascade" }),
+  channel_id: int("channel_id").notNull().references(() => notificationChannels.id, { onDelete: "cascade" }),
+  due: text("due").notNull(),
+  day: text("day").notNull(),
+  state: text("state").notNull(),
+  attempts: int("attempts").notNull(),
+  created_at: text("created_at").notNull(),
+  updated_at: text("updated_at").notNull(),
+}, table => ({
+  pk: primaryKey({ columns: [table.day, table.subscription_id, table.channel_id, table.due] }),
+}));
 
 export const renewalDeliveries = sqliteTable("renewal_deliveries", {
   agent_id: int("agent_id").notNull().references(() => agents.id, { onDelete: "cascade" }),
