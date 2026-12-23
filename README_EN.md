@@ -10,7 +10,7 @@
 [![Deploy to Cloudflare](https://github.com/MarSeventh/LunaProbe/actions/workflows/deploy.yml/badge.svg?branch=main)](https://github.com/MarSeventh/LunaProbe/actions/workflows/deploy.yml)
 [![MIT License](https://img.shields.io/badge/license-MIT-5966c3)](./LICENSE)
 
-[简体中文](./README.md) · English · [Screenshots](#screenshots) · [Quick start](#quick-start) · [Backups and upgrades](#backups-and-upgrades) · [Report an issue](https://github.com/MarSeventh/LunaProbe/issues)
+[简体中文](./README.md) · English
 
 </div>
 
