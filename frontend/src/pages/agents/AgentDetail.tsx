@@ -6,7 +6,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Box, Flex, Heading, Text, Grid, Container } from "@radix-ui/themes";
 
 import { Button, Card, Badge } from "@/components/ui";
-import LoadingSpinner from "../../components/LoadingSpinner";
+import { PagePending } from "@/components/PageOutlet";
 
 import {
   ArrowLeftIcon,
@@ -133,16 +133,7 @@ const AgentDetail = () => {
     }
   };
 
-  if (loading) {
-    return (
-      <Box>
-        <Flex justify="center" align="center" direction="column" gap="3" style={{ minHeight: "400px" }}>
-          <LoadingSpinner />
-          <Text color="gray">{t("common.loading")}</Text>
-        </Flex>
-      </Box>
-    );
-  }
+  if (loading) return <PagePending />;
 
   if (error) {
     return (

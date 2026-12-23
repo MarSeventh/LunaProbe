@@ -9,7 +9,7 @@ import {
   Container,
   TextArea,
 } from "@radix-ui/themes";
-import LoadingSpinner from "../../components/LoadingSpinner";
+import { PagePending } from "@/components/PageOutlet";
 
 import {
   Button,
@@ -495,7 +495,7 @@ const NotificationsConfig = () => {
 
   // 渲染渠道Tab
   const renderChannelsTab = () => {
-    if (!settings) return <Flex justify="center" py="4"><LoadingSpinner /></Flex>;
+    if (!settings) return <p>{t("notifications.fetch.error")}</p>;
 
     return (
       <Flex direction="column" gap="2">
@@ -569,7 +569,7 @@ const NotificationsConfig = () => {
 
   // 渲染模板Tab
   const renderTemplatesTab = () => {
-    if (!settings) return <Flex justify="center" py="4"><LoadingSpinner /></Flex>;
+    if (!settings) return <p>{t("notifications.fetch.error")}</p>;
 
     return (
       <Flex direction="column" gap="2">
@@ -958,7 +958,8 @@ const NotificationsConfig = () => {
     );
   };
 
-  // 渲染删除模板对话框
+  if (loading && !settings) return <PagePending />;
+
   return (
     <Box>
       <Container>
@@ -977,39 +978,32 @@ const NotificationsConfig = () => {
           </Flex>
         </Box>
 
-        {loading ? (
-          <Flex justify="center" align="center" direction="column" gap="3" style={{ minHeight: "400px" }}>
-            <LoadingSpinner />
-            <Text color="gray">{t("common.loading")}</Text>
-          </Flex>
-        ) : (
-          <Card className="mb-4">
-            <Tabs value={tab} onValueChange={setTab}>
-              <TabsList className="overflow-auto">
-                <TabsTrigger value="global">
-                  {t("notifications.tabs.global")}
-                </TabsTrigger>
-                <TabsTrigger value="channels">
-                  {t("notifications.tabs.channels")}
-                </TabsTrigger>
-                <TabsTrigger value="templates">
-                  {t("notifications.tabs.templates")}
-                </TabsTrigger>
-              </TabsList>
-              <Box pt="2" px="2">
-                <TabsContent value="global">
-                  {renderGlobalSettingsTab()}
-                </TabsContent>
-                <TabsContent value="channels">
-                  {renderChannelsTab()}
-                </TabsContent>
-                <TabsContent value="templates">
-                  {renderTemplatesTab()}
-                </TabsContent>
-              </Box>
-            </Tabs>
-          </Card>
-        )}
+        <Card className="mb-4">
+          <Tabs value={tab} onValueChange={setTab}>
+            <TabsList className="overflow-auto">
+              <TabsTrigger value="global">
+                {t("notifications.tabs.global")}
+              </TabsTrigger>
+              <TabsTrigger value="channels">
+                {t("notifications.tabs.channels")}
+              </TabsTrigger>
+              <TabsTrigger value="templates">
+                {t("notifications.tabs.templates")}
+              </TabsTrigger>
+            </TabsList>
+            <Box pt="2" px="2">
+              <TabsContent value="global">
+                {renderGlobalSettingsTab()}
+              </TabsContent>
+              <TabsContent value="channels">
+                {renderChannelsTab()}
+              </TabsContent>
+              <TabsContent value="templates">
+                {renderTemplatesTab()}
+              </TabsContent>
+            </Box>
+          </Tabs>
+        </Card>
       </Container>
 
       {renderChannelDialog()}

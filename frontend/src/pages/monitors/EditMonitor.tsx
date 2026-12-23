@@ -14,7 +14,7 @@ import {
   IconButton,
   Container,
 } from "@radix-ui/themes";
-import LoadingSpinner from "../../components/LoadingSpinner";
+import { PagePending } from "@/components/PageOutlet";
 
 import {
   Button,
@@ -250,16 +250,7 @@ const EditMonitor = () => {
   // 判断是否需要显示请求体输入框
   const showBodyField = ["POST", "PUT", "PATCH"].includes(formData.method);
 
-  if (loadingData) {
-    return (
-      <Box>
-        <Flex justify="center" align="center" direction="column" gap="3" style={{ minHeight: "400px" }}>
-          <LoadingSpinner />
-          <Text color="gray">{t("common.loading")}</Text>
-        </Flex>
-      </Box>
-    );
-  }
+  if (loadingData) return <PagePending />;
 
   if (error) {
     return (

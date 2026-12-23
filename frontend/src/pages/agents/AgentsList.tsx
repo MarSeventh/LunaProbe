@@ -53,7 +53,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui";
-import LoadingSpinner from "../../components/LoadingSpinner";
+import { PagePending } from "@/components/PageOutlet";
 import AgentStatusBar from "../../components/AgentStatusBar";
 import {
   deleteAgent,
@@ -455,14 +455,7 @@ export default function AgentsList() {
     </Table></div>
   );
 
-  if (loading) {
-    return (
-      <Flex justify="center" align="center" p="4" direction="column" gap="3" className="min-h-[400px]">
-        <LoadingSpinner />
-        <Text color="gray">{t("common.loading")}</Text>
-      </Flex>
-    );
-  }
+  if (loading) return <PagePending />;
 
   if (error) {
     return (

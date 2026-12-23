@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { getDashboardData } from "../api/dashboard";
 import { getMonitorChanges, type MonitorChange } from "../api/monitors";
 import StatusSummaryCard from "../components/StatusSummaryCard";
-import LoadingSpinner from "../components/LoadingSpinner";
+import { PagePending } from "@/components/PageOutlet";
 import { Button } from "../components/ui";
 
 export default function Dashboard() {
@@ -56,6 +56,8 @@ export default function Dashboard() {
     };
   }, [refresh]);
 
+  if (!data && loading) return <PagePending />;
+
   const siteChanges = new Map(changes.map(change => [change.monitor_id, change]));
   const websites = (data?.monitors ?? []).map(item => {
     const paused = item.active === 0;
@@ -97,7 +99,6 @@ export default function Dashboard() {
         </div>
       </div>
       {error && <p role="alert" className="mb-4 text-sm text-destructive">{t("dashboard.failed")}</p>}
-      {!data && loading && <LoadingSpinner />}
       {data && (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(395px,0.8fr)_1.2fr]">
           <StatusSummaryCard
