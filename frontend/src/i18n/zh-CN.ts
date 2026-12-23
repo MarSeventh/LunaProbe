@@ -2,6 +2,10 @@ const zhCN = {
   translation: {
     "app.updated": "新版已就绪，保存当前操作后可刷新。",
     "app.reload": "刷新",
+    "app.loadFailed": "页面加载失败",
+    "app.loadRetry": "正在重新加载…",
+    "app.loadHint": "请检查网络连接后重试。",
+    "app.openHome": "返回首页",
     "notifications.mode.inherit": "跟随全局",
     "notifications.mode.custom": "自定义",
     "notifications.mode.off": "关闭",
@@ -24,10 +28,6 @@ const zhCN = {
     "renewal.auto": "自动续费",
     "renewal.manual": "手动续费",
     "renewal.remind": "到期提醒",
-    "renewal.inherit": "按全局时间",
-    "renewal.custom": "自定义时间",
-    "renewal.off": "关闭",
-    "renewal.channelHint": "全局到期提醒已关闭",
     "renewal.clear": "保存后将清除这台主机的续费信息。",
     "renewal.time": "提醒时间（北京时间）",
     "renewal.hour": "小时",
@@ -747,7 +747,7 @@ const zhCN = {
     "notifications.events.onRecoveryAgent": "主机上线",
     "notifications.events.onCpuThreshold": "CPU 使用率",
     "notifications.events.onMemoryThreshold": "内存使用率",
-    "notifications.events.onDiskThreshold": "磁盘使用率",
+    "notifications.events.onDiskThreshold": "磁盘总使用率",
 
     // 通知阈值
     "notifications.threshold.label": "阈值:",

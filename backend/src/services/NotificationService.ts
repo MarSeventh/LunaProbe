@@ -1,3 +1,4 @@
+import { reminderTemplate } from "../../../shared/renewal";
 import * as models from "../models";
 import * as repositories from "../repositories";
 
@@ -842,6 +843,10 @@ export async function createDefaultNotificationSettingsForUser(userId: number): 
         "🔔 客户端状态变更通知\n\n📊 主机: ${name}\n🔄 状态: ${status} (之前: ${previous_status})\n🕒 时间: ${time}\n\n🖥️ 主机信息:\n  主机名: ${hostname}\n  IP地址: ${ip_addresses}\n  操作系统: ${os}\n\n❗ 错误信息: ${error}",
       is_default: true, // 修复: 将 1 修改为 true
       created_by: userId,
+    });
+
+    await repositories.createNotificationTemplate({
+      ...reminderTemplate, is_default: true, created_by: userId,
     });
 
     // 创建默认通知设置，用户自行选择接收渠道

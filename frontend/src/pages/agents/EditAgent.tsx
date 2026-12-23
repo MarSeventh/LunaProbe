@@ -15,7 +15,6 @@ import { countryName, locationText } from "../../lib/location";
 import CountryFlag from "@/components/CountryFlag";
 import type { AgentLocation } from "../../types/agents";
 import type { Renewal } from "@/lib/renewal";
-import HostReminderFields from "./HostReminderFields";
 import RenewalFields from "./RenewalFields";
 
 const EditAgent = () => {
@@ -246,9 +245,7 @@ const EditAgent = () => {
               </fieldset>
 
               <RenewalFields key={id} value={renewal} onChange={changeRenewal} />
-              <ItemNotificationFields key={"notifications-" + id} type="agent" id={Number(id)} onChange={setNotification}>
-                {renewal?.due && <HostReminderFields value={renewal} onChange={changeRenewal} />}
-              </ItemNotificationFields>
+              <ItemNotificationFields key={"notifications-" + id} type="agent" id={Number(id)} onChange={setNotification} />
               <Flex justify="end" mt="4" gap="2">
                 <Button
                   type="button"

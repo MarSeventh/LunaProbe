@@ -1,16 +1,16 @@
-import { billingClock, daysUntil, type Renewal, type RenewalRules } from "../../../shared/renewal";
+import { billingClock, daysUntil, reminderTemplate, type Renewal } from "../../../shared/renewal";
 import {
   claimRenewals, cleanRenewals, finishRenewals, pendingRenewals,
   type ReminderCandidate, type ReminderItem,
 } from "../repositories/renewal";
 import { getNotificationChannelById, sendNotificationByChannel } from "../services/NotificationService";
 
-function formatReminder(row: ReminderCandidate, day: string, rules: RenewalRules): ReminderItem {
+function formatReminder(row: ReminderCandidate, day: string): ReminderItem {
   const renewal: Renewal = JSON.parse(row.renewal);
   const location = row.location ? JSON.parse(row.location) : null;
   const due = renewal.due!;
   const days = daysUntil(due, day);
-  const en = rules.language === "en";
+  const en = row.language === "en";
   const relative = en
     ? (days < 0 ? `${-days}d overdue` : days ? `${days}d left` : "Due today")
     : (days < 0 ? `已过期 ${-days} 天` : days ? `剩余 ${days} 天` : "今天到期");
@@ -24,8 +24,8 @@ function formatReminder(row: ReminderCandidate, day: string, rules: RenewalRules
     cycle: renewal.months ? renewal.months + (en ? " mo" : " 个月") : "",
     auto: renewal.auto ? (en ? "Auto-renew" : "自动续费") : (en ? "Manual" : "手动续费"),
   };
-  const line = rules.template
-    ? rules.template.replace(/\$\{(\w+)\}/g, (_, key) => Object.hasOwn(values, key) ? values[key] || "—" : "—")
+  const line = row.template && row.template !== reminderTemplate.content
+    ? row.template.replace(/\$\{(\w+)\}/g, (_, key) => Object.hasOwn(values, key) ? values[key] || "—" : "—")
     : [
         [values.name, due, relative].join(" · "),
         [values.region, values.provider, [values.price, values.cycle].filter(Boolean).join(" / "), values.auto]
@@ -40,22 +40,23 @@ export async function checkRenewals(now = Date.now()) {
   const retryBefore = new Date(now - 300000).toISOString();
   if (time === "00:00") await cleanRenewals(today);
   const rows = await pendingRenewals(today, time, retryBefore);
-  const groups = new Map<number, ReminderCandidate[]>();
+  const groups = new Map<string, ReminderCandidate[]>();
   for (const row of rows) {
-    const group = groups.get(row.channel) ?? [];
+    const key = row.channel + ":" + row.language;
+    const group = groups.get(key) ?? [];
     group.push(row);
-    groups.set(row.channel, group);
+    groups.set(key, group);
   }
 
   // 限制每轮子请求；尚未领取的消息在下一轮继续发送。
   let budget = 8;
-  for (const [id, group] of groups) {
+  for (const group of groups.values()) {
+    const id = group[0].channel;
     if (!budget) break;
     const owner = group[0].owner;
     const channel = await getNotificationChannelById(id, owner);
     if (!channel?.enabled) continue;
-    const rules: RenewalRules = JSON.parse(group[0].config);
-    const items = group.map(row => formatReminder(row, today, rules));
+    const items = group.map(row => formatReminder(row, today));
     while (items.length && budget > 0) {
       const batch: ReminderItem[] = [];
       let bytes = 0;
@@ -68,7 +69,8 @@ export async function checkRenewals(now = Date.now()) {
       budget--;
       const claimed = await claimRenewals(batch, id, owner, today, timestamp, retryBefore);
       if (!claimed.length) continue;
-      const title = rules.language === "en" ? "Host renewal reminder" : "主机到期提醒";
+      const subject = group[0].subject || reminderTemplate.subject;
+      const title = subject === reminderTemplate.subject && group[0].language === "en" ? "Host renewal reminder" : subject;
       const content = claimed.map(item => item.line).join("\n\n");
       const body = channel.type === "resend"
         ? content.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")

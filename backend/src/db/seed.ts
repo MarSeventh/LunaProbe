@@ -1,3 +1,4 @@
+import { reminderTemplate } from "../../../shared/renewal";
 import { Hono } from "hono";
 import bcrypt from "bcryptjs";
 import { runMigrations } from "./migration";
@@ -110,6 +111,9 @@ export async function createNotificationTemplates(): Promise<void> {
       created_by: userId,
       created_at: now,
       updated_at: now,
+    });
+    await db.insert(notificationTemplates).values({
+      ...reminderTemplate, is_default: 1, created_by: userId, created_at: now, updated_at: now,
     });
   }
 }

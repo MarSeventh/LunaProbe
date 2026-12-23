@@ -1,20 +1,10 @@
 import type { ItemNotifications } from "../../../shared/notifications";
 import api from "./client";
-import type { RenewalRules } from "@/lib/renewal";
 import type {
   NotificationChannel,
   NotificationConfig,
   NotificationTemplate,
 } from "../types/notification";
-
-export async function getRenewalRules() {
-  const { data } = await api.get<{ rules: RenewalRules | null }>("/api/notifications/renewals");
-  return data.rules;
-}
-
-export async function saveRenewalRules(rules: RenewalRules) {
-  await api.put("/api/notifications/renewals", rules);
-}
 
 type BackendNotificationChannel = {
   id: number;
@@ -89,39 +79,6 @@ const normalizeBoolean = (value: unknown, fallback = false): boolean => {
   return fallback;
 };
 
-const normalizeNumber = (value: unknown, fallback: number): number => {
-  const num = Number(value);
-  return Number.isFinite(num) ? num : fallback;
-};
-
-const normalizeChannelIds = (value: unknown): number[] => {
-  if (!value) {
-    return [];
-  }
-
-  if (typeof value === "string") {
-    try {
-      const parsed = JSON.parse(value);
-      if (Array.isArray(parsed)) {
-        return parsed
-          .map((item) => Number(item))
-          .filter((item) => Number.isInteger(item));
-      }
-    } catch (error) {
-      console.error("解析通知渠道ID列表失败:", error);
-      return [];
-    }
-  }
-
-  if (Array.isArray(value)) {
-    return value
-      .map((item) => Number(item))
-      .filter((item) => Number.isInteger(item));
-  }
-
-  return [];
-};
-
 const transformChannel = (
   channel: BackendNotificationChannel
 ): NotificationChannel => ({
@@ -149,75 +106,6 @@ const transformTemplate = (
   updatedAt: template.updated_at,
 });
 
-const normalizeSettings = (settings: any): NotificationSettings => {
-  const normalized: NotificationSettings = {
-    monitors: {
-      enabled: false,
-      onDown: false,
-      onRecovery: false,
-      channels: [],
-    },
-    agents: {
-      enabled: false,
-      onOffline: false,
-      onRecovery: false,
-      onCpuThreshold: false,
-      cpuThreshold: 90,
-      onMemoryThreshold: false,
-      memoryThreshold: 85,
-      onDiskThreshold: false,
-      diskThreshold: 90,
-      channels: [],
-    },
-  };
-
-  if (!settings) {
-    return normalized;
-  }
-
-  if (settings.monitors) {
-    normalized.monitors = {
-      enabled: normalizeBoolean(settings.monitors.enabled),
-      onDown: normalizeBoolean(settings.monitors.onDown ?? settings.monitors.on_down),
-      onRecovery: normalizeBoolean(
-        settings.monitors.onRecovery ?? settings.monitors.on_recovery
-      ),
-      channels: normalizeChannelIds(settings.monitors.channels),
-    };
-  }
-
-  if (settings.agents) {
-    normalized.agents = {
-      enabled: normalizeBoolean(settings.agents.enabled),
-      onOffline: normalizeBoolean(settings.agents.onOffline ?? settings.agents.on_offline),
-      onRecovery: normalizeBoolean(
-        settings.agents.onRecovery ?? settings.agents.on_recovery
-      ),
-      onCpuThreshold: normalizeBoolean(
-        settings.agents.onCpuThreshold ?? settings.agents.on_cpu_threshold
-      ),
-      cpuThreshold: normalizeNumber(settings.agents.cpuThreshold ?? settings.agents.cpu_threshold, 90),
-      onMemoryThreshold: normalizeBoolean(
-        settings.agents.onMemoryThreshold ?? settings.agents.on_memory_threshold
-      ),
-      memoryThreshold: normalizeNumber(
-        settings.agents.memoryThreshold ?? settings.agents.memory_threshold,
-        85
-      ),
-      onDiskThreshold: normalizeBoolean(
-        settings.agents.onDiskThreshold ?? settings.agents.on_disk_threshold
-      ),
-      diskThreshold: normalizeNumber(
-        settings.agents.diskThreshold ?? settings.agents.disk_threshold,
-        90
-      ),
-      channels: normalizeChannelIds(settings.agents.channels),
-    };
-  }
-
-  return normalized;
-};
-
 // 获取完整的通知配置
 export const getNotificationConfig =
   async (): Promise<NotificationConfigResponse> => {
@@ -228,7 +116,7 @@ export const getNotificationConfig =
         data?: {
           channels?: BackendNotificationChannel[];
           templates?: BackendNotificationTemplate[];
-          settings?: any;
+          settings: NotificationSettings;
         };
       }>("/api/notifications");
 
@@ -259,7 +147,7 @@ export const getNotificationConfig =
         data: {
           channels,
           templates,
-          settings: normalizeSettings(backendData.settings),
+          settings: backendData.settings,
         },
       };
     } catch (error) {
@@ -333,8 +221,8 @@ export const getNotificationTemplates = async (): Promise<{
   }
 };
 
-export async function saveNotificationSettings(settings: NotificationSettings, renewal?: RenewalRules) {
-  await api.put("/api/notifications/settings", { ...settings, renewal });
+export async function saveNotificationSettings(settings: NotificationSettings) {
+  await api.put("/api/notifications/settings", settings);
 }
 
 export async function getItemNotifications(type: "monitor" | "agent", id: number) {

@@ -13,7 +13,7 @@ import {
   notificationSettings,
   notificationHistory,
 } from "../db/schema";
-import { eq, desc, asc, and, count, isNull, inArray, or, sql } from "drizzle-orm";
+import { eq, desc, asc, and, count, isNull, inArray, or, sql, type SQL } from "drizzle-orm";
 
 // 获取指定用户的所有通知渠道
 export const getNotificationChannels = async (userId: number): Promise<
@@ -254,15 +254,20 @@ export const getGlobalSettings = async (userId: number): Promise<{
 };
 
 // 启用的单项规则（包括静音规则）优先；旧版未启用的单项规则仍跟随全局。
+export function effectiveRuleId(userId: number | SQL, type: "monitor" | "agent", id: number | SQL) {
+  return sql`(
+    SELECT id FROM ${notificationSettings}
+    WHERE user_id = ${userId} AND (
+      (target_type = ${type} AND target_id = ${id} AND enabled = 1)
+      OR target_type = ${"global-" + type}
+    )
+    ORDER BY (target_type = ${type}) DESC, id LIMIT 1
+  )`;
+}
+
 export async function effectiveSettings(userId: number, type: "monitor" | "agent", id: number): Promise<NotificationSettings | undefined> {
-  const settings = notificationSettings;
-  const [row] = await db.select().from(settings).where(and(
-    eq(settings.user_id, userId),
-    or(
-      and(eq(settings.target_type, type), eq(settings.target_id, id), eq(settings.enabled, 1)),
-      eq(settings.target_type, "global-" + type),
-    ),
-  )).orderBy(desc(sql`${settings.target_type} = ${type}`), asc(settings.id)).limit(1);
+  const [row] = await db.select().from(notificationSettings)
+    .where(eq(notificationSettings.id, effectiveRuleId(userId, type, id)));
   return row?.enabled ? row : undefined;
 }
 

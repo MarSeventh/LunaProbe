@@ -1,3 +1,4 @@
+import { diskCapacity } from "../../../shared/disk";
 import { locationOf, locationText } from "../lib/location";
 import CountryFlag from "./CountryFlag";
 import RenewalLine from "./RenewalLine";
@@ -30,11 +31,6 @@ interface AgentStatusBarProps {
   latestMetric?: MetricHistory;
   agent: AgentWithLatestMetrics;
   actions?: ReactNode;
-}
-
-interface DiskMetric {
-  total: number;
-  used: number;
 }
 
 interface NetworkMetric {
@@ -186,22 +182,9 @@ export default function AgentStatusBar({
   const isOnline = agent.status === "active" || agent.status === "online";
   const isConnecting = agent.status === "connecting";
 
-  let totalStorage: number | undefined;
-  let usedStorage: number | undefined;
-  let storageUsageRate: number | undefined;
+  const storage = diskCapacity(latestMetric?.disk_metrics);
   let totalUpload: number | undefined;
   let totalDownload: number | undefined;
-
-  if (latestMetric?.disk_metrics) {
-    try {
-      const disks = JSON.parse(latestMetric.disk_metrics) as DiskMetric[];
-      totalStorage = disks.reduce((total, disk) => total + (disk.total || 0), 0);
-      usedStorage = disks.reduce((total, disk) => total + (disk.used || 0), 0);
-      storageUsageRate = totalStorage > 0 ? (usedStorage / totalStorage) * 100 : 0;
-    } catch (error) {
-      console.error("解析磁盘数据失败:", error);
-    }
-  }
 
   if (latestMetric?.network_metrics) {
     try {
@@ -220,7 +203,7 @@ export default function AgentStatusBar({
   }
 
   const memoryDetail = formatCapacity(latestMetric?.memory_used, latestMetric?.memory_total);
-  const storageDetail = formatCapacity(usedStorage, totalStorage);
+  const storageDetail = formatCapacity(storage?.used, storage?.total);
   const cpuDetail = latestMetric?.cpu_cores
     ? t("agents.cores", { count: latestMetric.cpu_cores })
     : latestMetric?.cpu_model || "—";
@@ -308,9 +291,9 @@ export default function AgentStatusBar({
           <MetricBlock
             icon={<HardDrive className="size-3.5" />}
             label={t("agent.metrics.disk.title")}
-            value={formatPercent(storageUsageRate)}
+            value={formatPercent(storage?.percent)}
             detail={storageDetail}
-            percent={storageUsageRate}
+            percent={storage?.percent}
             ringClassName="text-violet-500"
             iconClassName="text-violet-500"
           />

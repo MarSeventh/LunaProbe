@@ -1,19 +1,15 @@
 import { toast } from "sonner";
 import i18n from "./i18n/config";
 
-// 长时间打开的标签页可能仍引用上个版本的懒加载文件。只重试一次，避免网络故障导致循环刷新。
+// 保留原始异常给路由错误边界。阻止 Vite 抛错会让 React.lazy 收到空模块。
+let preloadError: unknown;
 window.addEventListener("vite:preloadError", event => {
-  if (!navigator.onLine) return;
-  try {
-    const key = "luna:preload-retry";
-    if (Date.now() - Number(sessionStorage.getItem(key)) < 60_000) return;
-    sessionStorage.setItem(key, String(Date.now()));
-  } catch {
-    return;
-  }
-  event.preventDefault();
-  location.reload();
+  preloadError = event.payload;
 });
+
+export function isPreloadError(error: unknown) {
+  return error != null && error === preloadError;
+}
 
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
   const worker = navigator.serviceWorker;

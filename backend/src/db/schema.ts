@@ -1,5 +1,5 @@
 import type { AgentLocation } from "../utils/location";
-import type { Renewal, RenewalRules } from "../../../shared/renewal";
+import type { Renewal, ReminderRule } from "../../../shared/renewal";
 import { sql } from "drizzle-orm";
 import {
   int,
@@ -219,13 +219,6 @@ export const notificationChannels = sqliteTable("notification_channels", {
   updated_at: text("updated_at").default("CURRENT_TIMESTAMP"),
 });
 
-export const renewalRules = sqliteTable("renewal_rules", {
-  user_id: int("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
-  config: text("config", { mode: "json" }).notNull().$type<RenewalRules>(),
-  created_at: text("created_at").notNull(),
-  updated_at: text("updated_at").notNull(),
-});
-
 export const renewalDeliveries = sqliteTable("renewal_deliveries", {
   agent_id: int("agent_id").notNull().references(() => agents.id, { onDelete: "cascade" }),
   channel_id: int("channel_id").notNull().references(() => notificationChannels.id, { onDelete: "cascade" }),
@@ -271,6 +264,7 @@ export const notificationSettings = sqliteTable("notification_settings", {
   on_memory_threshold: int("on_memory_threshold").notNull().default(0),
   memory_threshold: int("memory_threshold").notNull().default(85),
   on_disk_threshold: int("on_disk_threshold").notNull().default(0),
+  renewal_reminder: text("renewal_reminder", { mode: "json" }).$type<ReminderRule>(),
   disk_threshold: int("disk_threshold").notNull().default(90),
   channels: text("channels").default("[]"),
   created_at: text("created_at").default("CURRENT_TIMESTAMP"),

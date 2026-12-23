@@ -2,6 +2,10 @@ const enUS = {
   translation: {
     "app.updated": "Update ready. Save your work before reloading.",
     "app.reload": "Reload",
+    "app.loadFailed": "Page could not load",
+    "app.loadRetry": "Reloading…",
+    "app.loadHint": "Check your connection and try again.",
+    "app.openHome": "Home",
     "notifications.mode.inherit": "Use global",
     "notifications.mode.custom": "Custom",
     "notifications.mode.off": "Off",
@@ -24,10 +28,6 @@ const enUS = {
     "renewal.auto": "Auto-renew",
     "renewal.manual": "Manual renewal",
     "renewal.remind": "Renewal reminders",
-    "renewal.inherit": "Global schedule",
-    "renewal.custom": "Custom schedule",
-    "renewal.off": "Off",
-    "renewal.channelHint": "Renewal reminders are off in global settings.",
     "renewal.clear": "Saving will remove renewal details for this host.",
     "renewal.time": "Reminder time (UTC+8)",
     "renewal.hour": "Hour",
@@ -753,7 +753,7 @@ const enUS = {
     "notifications.events.onRecoveryAgent": "Host back online",
     "notifications.events.onCpuThreshold": "CPU usage",
     "notifications.events.onMemoryThreshold": "Memory usage",
-    "notifications.events.onDiskThreshold": "Disk usage",
+    "notifications.events.onDiskThreshold": "Total disk usage",
 
     // Notification Thresholds
     "notifications.threshold.label": "Threshold:",

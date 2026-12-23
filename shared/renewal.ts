@@ -5,9 +5,8 @@ export interface ReminderSchedule {
   includeAuto: boolean;
 }
 
-export interface RenewalRules extends ReminderSchedule {
+export interface ReminderRule extends ReminderSchedule {
   enabled: boolean;
-  template: string;
   language: "zh" | "en";
 }
 
@@ -18,11 +17,17 @@ export interface Renewal {
   currency: string;
   months: number | null;
   auto: boolean;
-  remind: boolean;
-  schedule: ReminderSchedule | null;
 }
 
-export const defaultSchedule: ReminderSchedule = {
+export const reminderTemplate = {
+  name: "主机到期提醒",
+  type: "renewal",
+  subject: "主机到期提醒",
+  content: "${name} · ${due} · ${remaining}\n${region} · ${provider} · ${price} / ${cycle} · ${auto}",
+};
+
+export const defaultReminder: ReminderRule = {
+  enabled: false, language: "zh",
   days: [7, 3, 1, 0], time: "09:00", overdue: false, includeAuto: false,
 };
 

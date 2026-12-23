@@ -11,7 +11,38 @@
     <title>LunaProbe · 月探</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="startup-error" hidden role="alert" class="px-4 pt-[35vh] text-center">
+        <strong>LunaProbe</strong>
+        <p class="my-4">页面加载失败，请检查网络连接。</p>
+        <button type="button" class="cursor-pointer rounded-lg bg-primary px-5 py-2.5 text-primary-foreground">重试</button>
+      </div>
+    </div>
+    <script>
+      // 入口模块或静态依赖加载失败时，React 错误边界尚未挂载。
+      window.addEventListener("error", event => {
+        const fallback = document.getElementById("startup-error");
+        if (!fallback || !(event.target instanceof HTMLScriptElement) || event.target.type !== "module") return;
+        const button = fallback.querySelector("button");
+        button.onclick = () => location.reload();
+        fallback.hidden = false;
+        try {
+          const theme = localStorage.getItem("theme-preference");
+          const dark = theme === "dark" || (theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+          document.documentElement.classList.toggle("dark", dark);
+          if ((localStorage.getItem("i18nextLng") || navigator.language).startsWith("en")) {
+            fallback.querySelector("p").textContent = "Page could not load. Check your connection.";
+            button.textContent = "Retry";
+          }
+          const key = "luna:preload-retry";
+          if (!navigator.onLine || Date.now() - Number(sessionStorage.getItem(key)) < 60000) return;
+          sessionStorage.setItem(key, String(Date.now()));
+          setTimeout(() => location.reload(), 800);
+        } catch {
+          // 存储不可用时保留手动重试，避免无限刷新。
+        }
+      }, true);
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

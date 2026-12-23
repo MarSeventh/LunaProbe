@@ -11,7 +11,7 @@ interface RenewalFieldsProps {
 
 const initial: Renewal = {
   due: null, months: null, currency: "USD", amount: null, provider: "",
-  auto: false, remind: true, schedule: null,
+  auto: false,
 };
 
 export default function RenewalFields({ value, onChange }: RenewalFieldsProps) {

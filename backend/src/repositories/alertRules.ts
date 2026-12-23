@@ -4,8 +4,7 @@ import type { AgentRules, MonitorRules, ItemNotifications } from "../../../share
 import { agentRules, monitorRules } from "../models/notification";
 import { db } from "../config";
 import { agents, monitors, notificationChannels, notificationSettings } from "../db/schema";
-import { rulesSchema } from "../models/renewal";
-import { getRenewalRules, renewalStatement } from "./renewal";
+import { reminderSchema } from "../models/renewal";
 import { getGlobalSettings, effectiveSettings } from "./notification";
 
 const threshold = z.number().int().min(0).max(100);
@@ -16,6 +15,7 @@ const common = z.object({
 });
 const monitor = common.extend({ onDown: z.boolean() });
 const agent = common.extend({
+  reminder: reminderSchema,
   onOffline: z.boolean(),
   onCpuThreshold: z.boolean(),
   cpuThreshold: threshold,
@@ -34,12 +34,11 @@ export async function itemNotifications(userId: number, type: Target, id: number
   if (!owner) return null;
 
   const c = notificationChannels;
-  const [global, specific, channels, renewal] = await Promise.all([
+  const [global, specific, channels] = await Promise.all([
     getGlobalSettings(userId),
     effectiveSettings(userId, type, id),
     db.select({ id: c.id, name: c.name, type: c.type, enabled: c.enabled })
       .from(c).where(eq(c.created_by, userId)).orderBy(c.id),
-    type === "agent" ? getRenewalRules(userId) : null,
   ]);
   const defaults = type === "agent" ? global.agentSettings : global.monitorSettings;
   const custom = specific?.target_type === type;
@@ -54,7 +53,6 @@ export async function itemNotifications(userId: number, type: Target, id: number
   rules.channels = rules.channels.filter(id => available.has(id));
   return {
     mode, rules, globalEnabled: !!defaults?.enabled,
-    renewalEnabled: !!renewal?.enabled,
     channels: channels.map((channel: ItemNotifications["channels"][number]) => ({
       ...channel, enabled: !!channel.enabled,
     })),
@@ -81,6 +79,7 @@ function replaceRules(userId: number, type: Target, id: number, rules?: AgentRul
   const insert = db.insert(notificationSettings).values({
     user_id: userId, target_type: target, target_id: id,
     enabled: Number(rules.enabled),
+    renewal_reminder: host?.reminder ?? null,
     on_down: Number("onDown" in rules && rules.onDown),
     on_recovery: Number(rules.onRecovery),
     on_offline: Number(!!host?.onOffline),
@@ -111,15 +110,14 @@ export async function itemRuleStatements(userId: number, type: Target, id: numbe
 }
 
 export async function saveGlobalRules(userId: number, input: unknown) {
-  const parsed = z.object({ monitors: monitor, agents: agent, renewal: rulesSchema.optional() }).safeParse(input);
+  const parsed = z.object({ monitors: monitor, agents: agent }).safeParse(input);
   if (!parsed.success) return false;
-  const { monitors, agents, renewal } = parsed.data;
+  const { monitors, agents } = parsed.data;
   const ids = [...new Set([...monitors.channels, ...agents.channels])];
   if (!await ownsChannels(userId, ids)) return false;
   await db.batch([
     ...replaceRules(userId, "monitor", 0, monitors),
     ...replaceRules(userId, "agent", 0, agents),
-    ...(renewal ? [renewalStatement(userId, renewal)] : []),
   ]);
   return true;
 }

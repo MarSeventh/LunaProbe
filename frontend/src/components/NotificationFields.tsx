@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import ReminderScheduleFields from "./ReminderScheduleFields";
 import { useTranslation } from "react-i18next";
 import type { AgentRules, ItemNotifications, MonitorRules } from "../../../shared/notifications";
 import ChannelSelector from "./ChannelSelector";
@@ -14,11 +14,11 @@ interface NotificationFieldsProps {
   value: MonitorRules | AgentRules;
   channels: ItemNotifications["channels"];
   onChange: (rules: MonitorRules | AgentRules) => void;
-  children?: ReactNode;
 }
 
-export default function NotificationFields({ value, channels, onChange, children }: NotificationFieldsProps) {
-  const { t } = useTranslation();
+export default function NotificationFields({ value, channels, onChange }: NotificationFieldsProps) {
+  const { t, i18n } = useTranslation();
+  const language = i18n.language.startsWith("en") ? "en" : "zh";
   const host = "onOffline" in value;
   const visible = channels.filter(channel => channel.enabled || value.channels.includes(channel.id));
   const selected = value.channels.filter(id => visible.some(channel => channel.id === id));
@@ -66,7 +66,19 @@ export default function NotificationFields({ value, channels, onChange, children
           })}
         </div>
       )}
-      {children}
+      {host && (
+        <div className="grid min-w-0 gap-4 border-t pt-4">
+          <label className="flex items-center justify-between gap-3">
+            {t("renewal.remind")}
+            <Switch checked={value.reminder.enabled} onCheckedChange={enabled =>
+              onChange({ ...value, reminder: { ...value.reminder, enabled, language } })} />
+          </label>
+          {value.reminder.enabled && (
+            <ReminderScheduleFields value={value.reminder} onChange={schedule =>
+              onChange({ ...value, reminder: { ...value.reminder, ...schedule, language } })} />
+          )}
+        </div>
+      )}
       <div className="grid min-w-0 gap-2 border-t pt-4">
         {t("notifications.channels.title")}
         {visible.length ? (

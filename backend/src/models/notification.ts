@@ -1,3 +1,4 @@
+import { defaultReminder, type ReminderRule } from "../../../shared/renewal";
 import type { GlobalRules, AgentRules, MonitorRules } from "../../../shared/notifications";
 
 // 通知渠道类型定义
@@ -27,6 +28,7 @@ export interface NotificationTemplate {
 
 // 统一通知设置类型定义
 export interface NotificationSettings {
+  renewal_reminder?: ReminderRule | null;
   id: number;
   user_id: number;
   target_type: string; // global-monitor, global-agent, monitor, agent
@@ -95,6 +97,7 @@ export function monitorRules(row?: NotificationSettings | null): MonitorRules {
 export function agentRules(row?: NotificationSettings | null): AgentRules {
   return {
     ...commonRules(row),
+    reminder: row?.renewal_reminder ?? defaultReminder,
     onOffline: row ? !!row.on_offline : true,
     onCpuThreshold: !!row?.on_cpu_threshold,
     cpuThreshold: row?.cpu_threshold ?? 90,

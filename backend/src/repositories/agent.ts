@@ -241,13 +241,14 @@ export async function recordAgentReport(
   info: Partial<typeof agents.$inferInsert>,
   metrics: Metrics[]
 ) {
-  // D1 batch 在同一事务内读取旧状态并写入心跳，只有第一份成功的上报能触发恢复通知。
-  const [previouslyOffline] = await db.batch([
-    db.select({ id: agents.id }).from(agents).where(and(eq(agents.id, id), isOffline)),
+  // 同一事务读取上次状态和磁盘数据，避免并发心跳重复触发上线或磁盘超限。
+  const [[previous]] = await db.batch([
+    db.select({ offline: isOffline, disks: agentMetrics24h.disk_metrics })
+      .from(agents).leftJoin(agentMetrics24h, latestMetric).where(eq(agents.id, id)),
     buildAgentUpdate(id, { ...info, status: "active" }),
     ...metrics.map((metric) => db.insert(agentMetrics24h).values(metric)),
   ]);
-  return { recovered: previouslyOffline.length > 0 };
+  return { recovered: !!previous?.offline, previousDisks: previous?.disks as string | null };
 }
 
 function readableAgentMetrics(agentId: number, userId?: number) {
@@ -277,7 +278,7 @@ export async function getLatestAgentMetrics(agentId: number, userId?: number) {
     .select()
     .from(agentMetrics24h)
     .where(readableAgentMetrics(agentId, userId))
-    .orderBy(desc(agentMetrics24h.timestamp))
+    .orderBy(desc(agentMetrics24h.timestamp), desc(agentMetrics24h.id))
     .limit(1);
   return metrics[0];
 }

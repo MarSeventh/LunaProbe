@@ -1,3 +1,4 @@
+import { diskCapacity } from "../../../shared/disk";
 // 定期检查客户端状态的任务
 import {
   getActiveAgents,
@@ -91,7 +92,8 @@ export async function handleAgentThresholdNotification(
   agent: Pick<Agent, "id" | "created_by" | "name" | "hostname" | "ip_addresses" | "os">,
   cpu: number,
   memory: number,
-  disks: { usage_rate: number }[],
+  disks: string,
+  previousDisks: string | null,
 ) {
   try {
     const row = await effectiveSettings(agent.created_by, "agent", agent.id);
@@ -99,13 +101,13 @@ export async function handleAgentThresholdNotification(
     const rules = agentRules(row);
     if (!rules.channels.length) return;
 
-    const disk = Array.isArray(disks)
-      ? Math.max(...disks.map(item => item?.usage_rate).filter(Number.isFinite))
-      : NaN;
+    const disk = rules.onDiskThreshold ? diskCapacity(disks)?.percent : undefined;
+    const diskExceeded = disk !== undefined && disk >= rules.diskThreshold;
+    const diskCrossed = diskExceeded && (diskCapacity(previousDisks)?.percent ?? -1) < rules.diskThreshold;
     const exceeded = [
       { name: "CPU", value: cpu, enabled: rules.onCpuThreshold, threshold: rules.cpuThreshold },
       { name: "内存", value: memory, enabled: rules.onMemoryThreshold, threshold: rules.memoryThreshold },
-      { name: "磁盘", value: disk, enabled: rules.onDiskThreshold, threshold: rules.diskThreshold },
+      { name: "磁盘总", value: disk ?? NaN, enabled: diskCrossed, threshold: rules.diskThreshold },
     ].filter(metric => metric.enabled && Number.isFinite(metric.value) && metric.value >= metric.threshold);
     if (!exceeded.length) return;
 

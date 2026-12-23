@@ -29,5 +29,5 @@
       "@/*": ["./src/*"] // 将 @/* 解析到 frontend/src/*
     }
   },
-  "include": ["src", "../shared/countries.json", "../shared/renewal.ts", "../shared/notifications.ts"]
+  "include": ["src", "../shared/countries.json", "../shared/renewal.ts", "../shared/notifications.ts", "../shared/disk.ts"]
 }

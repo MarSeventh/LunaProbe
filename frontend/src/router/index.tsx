@@ -3,6 +3,8 @@ import { lazy, Suspense, ReactNode } from "react";
 
 // 布局
 import Settings from "../pages/settings/Settings";
+import Dashboard from "../pages/Dashboard";
+import PageError from "../pages/PageError";
 import LoadingSpinner from "../components/LoadingSpinner";
 import Layout from "../components/Layout";
 import UsersList from "../pages/users/UsersList";
@@ -15,7 +17,6 @@ function LegacyUsers() {
 
 const Backups = lazy(() => import("../pages/settings/Backups"));
 // 懒加载页面组件
-const Dashboard = lazy(() => import("../pages/Dashboard"));
 const NotFound = lazy(() => import("../pages/NotFound"));
 
 // 代理页面组件
@@ -166,6 +167,7 @@ const publicRoutes: RouteObject[] = [
 const router = createBrowserRouter(
   [
     {
+      errorElement: <PageError />,
       element: (
         <LayoutWrapper>
           <Suspense fallback={<div className="grid min-h-[45dvh] place-items-center"><LoadingSpinner /></div>}>

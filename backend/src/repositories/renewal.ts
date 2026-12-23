@@ -1,20 +1,9 @@
 import { and, eq, lt, sql } from "drizzle-orm";
-import type { RenewalRules } from "../../../shared/renewal";
-
-import { rulesSchema } from "../models/renewal";
 import { db } from "../config";
-import { agents, notificationChannels, notificationSettings, renewalRules, renewalDeliveries } from "../db/schema";
+import { agents, notificationChannels, notificationSettings, notificationTemplates, renewalDeliveries } from "../db/schema";
+import { effectiveRuleId } from "./notification";
 
-export async function getRenewalRules(userId: number): Promise<RenewalRules | null> {
-  const [row] = await db.select().from(renewalRules).where(eq(renewalRules.user_id, userId));
-  return row ? rulesSchema.parse(row.config) : null;
-}
-
-export function renewalStatement(userId: number, config: RenewalRules) {
-  const now = new Date().toISOString();
-  return db.insert(renewalRules).values({ user_id: userId, config, created_at: now, updated_at: now })
-    .onConflictDoUpdate({ target: renewalRules.user_id, set: { config, updated_at: now } });
-}
+const hostRule = effectiveRuleId(sql`a.created_by`, "agent", sql`a.id`);
 
 export interface ReminderCandidate {
   id: number;
@@ -23,7 +12,9 @@ export interface ReminderCandidate {
   name: string;
   renewal: string;
   location: string | null;
-  config: string;
+  language: string;
+  template: string | null;
+  subject: string | null;
 }
 
 // 实时读取主机通知的总开关和默认渠道，避免更换通知渠道后仍向原渠道发送。
@@ -31,22 +22,17 @@ export async function pendingRenewals(day: string, time: string, retryBefore: st
   return db.all(sql`
     WITH candidates AS (
       SELECT a.id, a.name, a.created_by AS owner, a.renewal, COALESCE(a.geo_override, a.geo_auto) AS location,
-        r.config, json_extract(a.renewal, '$.due') AS due,
-        s.channels AS destinations,
-        COALESCE(json_extract(a.renewal, '$.schedule'), r.config) AS schedule
-      FROM ${renewalRules} r JOIN ${agents} a ON a.created_by = r.user_id
-      JOIN ${notificationSettings} s ON s.id = (
-        SELECT id FROM ${notificationSettings}
-        WHERE user_id = r.user_id AND (
-          (target_type = 'agent' AND target_id = a.id AND enabled = 1)
-          OR target_type = 'global-agent'
-        )
-        ORDER BY (target_type = 'agent') DESC, id LIMIT 1
-      )
-      WHERE s.enabled = 1 AND json_extract(r.config, '$.enabled') = 1 AND a.renewal IS NOT NULL
-        AND json_extract(a.renewal, '$.remind') = 1
+        json_extract(a.renewal, '$.due') AS due, s.channels AS destinations,
+        s.renewal_reminder AS schedule, json_extract(s.renewal_reminder, '$.language') AS language
+      FROM ${agents} a
+      JOIN ${notificationSettings} s ON s.id = ${hostRule}
+      WHERE a.renewal IS NOT NULL AND s.enabled = 1 AND json_extract(s.renewal_reminder, '$.enabled') = 1
     )
-    SELECT c.*, n.id AS channel FROM candidates c
+    SELECT c.*, n.id AS channel, t.content AS template, t.subject FROM candidates c
+    LEFT JOIN ${notificationTemplates} t ON t.id = (
+      SELECT id FROM ${notificationTemplates}
+      WHERE created_by = c.owner AND type = 'renewal' ORDER BY is_default DESC, id LIMIT 1
+    )
     JOIN ${notificationChannels} n ON n.created_by = c.owner AND n.enabled = 1
       AND n.id IN (SELECT value FROM json_each(CASE WHEN json_valid(c.destinations) THEN c.destinations ELSE '[]' END))
     LEFT JOIN ${renewalDeliveries} d ON d.day = ${day} AND d.agent_id = c.id
@@ -75,8 +61,10 @@ export async function claimRenewals(
     SELECT ${day}, a.id, ${channel}, json_extract(a.renewal, '$.due'), 'pending', 1, ${now}, ${now}
     FROM json_each(${JSON.stringify(items.map(({ id, due }) => ({ id, due })))}) i
     JOIN ${agents} a ON a.id = json_extract(i.value, '$.id')
+    JOIN ${notificationSettings} s ON s.id = ${hostRule}
     WHERE a.created_by = ${owner} AND json_extract(a.renewal, '$.due') = json_extract(i.value, '$.due')
-      AND json_extract(a.renewal, '$.remind') = 1
+      AND s.enabled = 1 AND json_extract(s.renewal_reminder, '$.enabled') = 1
+      AND ${channel} IN (SELECT value FROM json_each(s.channels))
     ON CONFLICT(day, agent_id, channel_id, due) DO UPDATE SET
       attempts = attempts + 1, state = 'pending', updated_at = excluded.updated_at
     WHERE state != 'sent' AND attempts < 3 AND updated_at <= ${retryBefore}

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { Bell } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { getItemNotifications } from "@/api/notifications";
@@ -9,10 +9,9 @@ interface ItemNotificationFieldsProps {
   id: number;
   type: "agent" | "monitor";
   onChange: (notification: NotificationOverride) => void;
-  children?: ReactNode;
 }
 
-export default function ItemNotificationFields({ type, id, onChange, children }: ItemNotificationFieldsProps) {
+export default function ItemNotificationFields({ type, id, onChange }: ItemNotificationFieldsProps) {
   const { t } = useTranslation();
   const [data, setData] = useState<ItemNotifications>();
   const [failed, setFailed] = useState(false);
@@ -33,10 +32,6 @@ export default function ItemNotificationFields({ type, id, onChange, children }:
     onChange(mode === "custom" ? { mode, rules } : { mode });
   }
 
-  const reminder = children && data?.renewalEnabled === false
-    ? <p className="text-xs text-muted-foreground">{t("renewal.channelHint")}</p>
-    : children;
-
   return (
     <fieldset className="grid min-w-0 gap-4 border-t pt-5 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -46,7 +41,9 @@ export default function ItemNotificationFields({ type, id, onChange, children }:
             {(["inherit", "custom", "off"] as const).map(mode => (
               <button key={mode} type="button" aria-pressed={mode === data.mode}
                 className="min-w-0 cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-background aria-pressed:text-primary aria-pressed:shadow-sm"
-                onClick={() => change(mode, data.rules)}>
+                onClick={() => {
+                  if (mode !== data.mode) change(mode, data.rules);
+                }}>
                 {t("notifications.mode." + mode)}
               </button>
             ))}
@@ -56,11 +53,8 @@ export default function ItemNotificationFields({ type, id, onChange, children }:
       {!data && <p className="text-muted-foreground">{t(failed ? "notifications.fetch.error" : "common.loading")}</p>}
       {data?.mode === "inherit" && !data.globalEnabled &&
         <p className="text-xs text-muted-foreground">{t("notifications.globalOff")}</p>}
-      {data?.mode === "inherit" && data.globalEnabled && reminder}
       {data?.mode === "custom" && (
-        <NotificationFields value={data.rules} channels={data.channels} onChange={rules => change("custom", rules)}>
-          {reminder}
-        </NotificationFields>
+        <NotificationFields value={data.rules} channels={data.channels} onChange={rules => change("custom", rules)} />
       )}
     </fieldset>
   );

@@ -1,3 +1,5 @@
+import type { ReminderRule } from "./renewal";
+
 interface AlertRules {
   enabled: boolean;
   onRecovery: boolean;
@@ -9,6 +11,7 @@ export interface MonitorRules extends AlertRules {
 }
 
 export interface AgentRules extends AlertRules {
+  reminder: ReminderRule;
   onOffline: boolean;
   onCpuThreshold: boolean;
   cpuThreshold: number;
@@ -31,6 +34,5 @@ export interface ItemNotifications {
   mode: NotificationOverride["mode"];
   rules: MonitorRules | AgentRules;
   globalEnabled: boolean;
-  renewalEnabled?: boolean;
   channels: { id: number; name: string; type: string; enabled: boolean }[];
 }

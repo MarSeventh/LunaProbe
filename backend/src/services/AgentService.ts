@@ -392,7 +392,7 @@ export async function updateAgentStatusService(
       network_metrics: JSON.stringify(item?.network || []),
     }));
 
-    const { recovered } = await AgentRepository.recordAgentReport(agent.id, {
+    const { recovered, previousDisks } = await AgentRepository.recordAgentReport(agent.id, {
       ...info,
       ip_addresses: JSON.stringify(info.ip_addresses),
       ...(location ? { geo_auto: location } : {}),
@@ -407,7 +407,7 @@ export async function updateAgentStatusService(
     const latest = metrics[metrics.length - 1];
     const thresholdCheck = handleAgentThresholdNotification(
       { ...agent, hostname: info.hostname, os: info.os, ip_addresses: JSON.stringify(info.ip_addresses) },
-      latest.cpu_usage, latest.memory_usage_rate, statusData[statusData.length - 1]?.disks ?? [],
+      latest.cpu_usage, latest.memory_usage_rate, latest.disk_metrics, previousDisks,
     );
     if (waitUntil) waitUntil(thresholdCheck);
     else await thresholdCheck;

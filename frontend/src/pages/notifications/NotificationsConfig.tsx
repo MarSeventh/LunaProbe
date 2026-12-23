@@ -38,8 +38,6 @@ import { useTranslation } from "react-i18next";
 import { Globe, Server } from "lucide-react";
 import {
   getNotificationConfig,
-  getRenewalRules,
-  saveRenewalRules,
   saveNotificationSettings,
   createNotificationChannel,
   updateNotificationChannel,
@@ -54,10 +52,7 @@ import type {
   NotificationTemplate as ApiNotificationTemplate,
 } from "../../types/notification";
 import NotificationFields from "@/components/NotificationFields";
-import ReminderScheduleFields from "@/components/ReminderScheduleFields";
-import { defaultSchedule, type RenewalRules } from "@/lib/renewal";
-
-const defaultReminderText = "${name} · ${due} · ${remaining}\n${region} · ${provider} · ${price} / ${cycle} · ${auto}";
+import { reminderTemplate } from "@/lib/renewal";
 
 const NotificationsConfig = () => {
   // 状态管理
@@ -69,9 +64,6 @@ const NotificationsConfig = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [tab, setTab] = useState("global");
-  const [savedRenewal, setSavedRenewal] = useState<RenewalRules>();
-  const [renewalDraft, setRenewalDraft] = useState<RenewalRules>();
-  const renewal = renewalDraft ?? savedRenewal;
   const activeChannels = channels.filter(channel => channel.enabled);
 
   // 渠道管理状态
@@ -118,8 +110,7 @@ const NotificationsConfig = () => {
 
   const contentTextAreaRef = useRef<HTMLTextAreaElement>(null);
 
-  const { t, i18n } = useTranslation();
-  const language = i18n.language.startsWith("en") ? "en" : "zh";
+  const { t } = useTranslation();
 
   // 模板变量
   const templateVariables = [
@@ -137,16 +128,6 @@ const NotificationsConfig = () => {
     { value: "${ip_addresses}", key: "ip_addresses" },
     { value: "${os}", key: "os" },
   ];
-
-  useEffect(() => {
-    let active = true;
-    getRenewalRules().then(rules => {
-      if (active) setSavedRenewal(rules ?? {
-        ...defaultSchedule, enabled: false, template: "", language: "zh",
-      });
-    }).catch(() => { if (active) toast.error(t("notifications.fetch.error")); });
-    return () => { active = false; };
-  }, [t]);
 
   // 加载所有配置数据
   const loadData = useCallback(async () => {
@@ -185,12 +166,7 @@ const NotificationsConfig = () => {
     }
     setSaving(true);
     try {
-      const rules: RenewalRules | undefined = renewalDraft && { ...renewalDraft, language };
-      await saveNotificationSettings(settings, rules);
-      if (rules) {
-        setSavedRenewal(rules);
-        setRenewalDraft(undefined);
-      }
+      await saveNotificationSettings(settings);
       toast.success(t("notifications.save.success"));
     } catch {
       toast.error(t("notifications.save.error"));
@@ -451,16 +427,7 @@ const NotificationsConfig = () => {
   const handleSaveTemplate = async () => {
     setSaving(true);
     try {
-      if (!selectedTemplate && templateForm.type === "renewal" && savedRenewal) {
-        // 编辑模板时只提交已保存的规则，不提交其他标签页里的草稿。
-        const content = templateForm.content.trim();
-        const template = content === defaultReminderText ? "" : content;
-        const next = { ...savedRenewal, template, language } satisfies RenewalRules;
-        await saveRenewalRules(next);
-        setSavedRenewal(next);
-        setRenewalDraft(draft => draft && { ...draft, template });
-        toast.success(t("notifications.templates.updateSuccess"));
-      } else if (selectedTemplate) {
+      if (selectedTemplate) {
         // 更新模板
         const response = await updateNotificationTemplate(
           selectedTemplate.id,
@@ -616,7 +583,7 @@ const NotificationsConfig = () => {
           </Flex>
 
           <Box>
-            {!savedRenewal && templates.length === 0 ? (
+            {templates.length === 0 ? (
               <Text color="gray">
                 {t("notifications.templates.noTemplates")}
               </Text>
@@ -627,7 +594,7 @@ const NotificationsConfig = () => {
                     <Flex direction="column" gap="3">
                       <Flex justify="between" align="center" wrap="wrap" gap="2">
                         <Flex gap="2" align="center" wrap="wrap">
-                          <Text weight="medium">{template.name}</Text>
+                          <Text weight="medium">{template.type === "renewal" ? t("renewal.template") : template.name}</Text>
                           {template.isDefault && (
                             <Text size="1">
                               {t("notifications.templates.defaultTemplate")}
@@ -654,7 +621,8 @@ const NotificationsConfig = () => {
                         <Text size="2" weight="medium">
                           {t("notifications.templates.subject")}:
                         </Text>
-                        <Text size="2">{template.subject}</Text>
+                        <Text size="2">{template.type === "renewal" && template.subject === reminderTemplate.subject
+                          ? t("renewal.template") : template.subject}</Text>
                       </Box>
                       <Box>
                         <Text size="2" weight="medium">
@@ -665,21 +633,6 @@ const NotificationsConfig = () => {
                     </Flex>
                   </Card>
                 ))}
-                {savedRenewal && (
-                  <Card className="gap-3 px-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-medium">{t("renewal.template")}</span>
-                      <Button variant="secondary" onClick={() => {
-                        setSelectedTemplate(null);
-                        setTemplateForm({ type: "renewal", name: "", subject: "", content: savedRenewal.template || defaultReminderText });
-                        setIsTemplateDialogOpen(true);
-                      }}>{t("common.edit")}</Button>
-                    </div>
-                    <p className="text-sm whitespace-pre-wrap text-muted-foreground">
-                      {savedRenewal.template || defaultReminderText}
-                    </p>
-                  </Card>
-                )}
               </Flex>
             )}
           </Box>
@@ -707,19 +660,7 @@ const NotificationsConfig = () => {
               </label>
               {value.enabled && (
                 <NotificationFields value={value} channels={channels}
-                  onChange={rules => setSettings({ ...settings, [key]: rules })}>
-                  {key === "agents" && renewal && (
-                    <div className="grid min-w-0 gap-4 border-t pt-4">
-                      <label className="flex items-center justify-between gap-3">
-                        {t("renewal.remind")}
-                        <Switch checked={renewal.enabled}
-                          onCheckedChange={enabled => setRenewalDraft({ ...renewal, enabled })} />
-                      </label>
-                      {renewal.enabled && <ReminderScheduleFields value={renewal}
-                        onChange={schedule => setRenewalDraft({ ...renewal, ...schedule })} />}
-                    </div>
-                  )}
-                </NotificationFields>
+                  onChange={rules => setSettings({ ...settings, [key]: rules })} />
               )}
             </fieldset>
           );
@@ -920,7 +861,7 @@ const NotificationsConfig = () => {
 
   // 渲染模板对话框
   const renderTemplateDialog = () => {
-    const isRenewal = !selectedTemplate && templateForm.type === "renewal";
+    const isRenewal = templateForm.type === "renewal";
     const variables = isRenewal
       ? ["name", "region", "provider", "due", "remaining", "price", "cycle", "auto"]
           .map(key => ({ key, value: "${" + key + "}" }))
@@ -963,18 +904,19 @@ const NotificationsConfig = () => {
                   </SelectItem>
                 </SelectContent>
               </Select>
-              <TextField.Input
-                placeholder={t("notifications.templates.subject")}
-                value={templateForm.subject}
-                onChange={(e) =>
-                  setTemplateForm({ ...templateForm, subject: e.target.value })
-                }
-              />
             </>}
+            <TextField.Input
+              aria-label={t("notifications.templates.subject")}
+              placeholder={t("notifications.templates.subject")}
+              value={templateForm.subject}
+              onChange={(e) =>
+                setTemplateForm({ ...templateForm, subject: e.target.value })
+              }
+            />
             <TextArea
               ref={contentTextAreaRef}
               aria-label={t("notifications.templates.content")}
-              placeholder={isRenewal ? defaultReminderText : t("notifications.templates.content")}
+              placeholder={isRenewal ? reminderTemplate.content : t("notifications.templates.content")}
               maxLength={isRenewal ? 500 : undefined}
               value={templateForm.content}
               onChange={(e) =>
@@ -1002,8 +944,8 @@ const NotificationsConfig = () => {
             </Box>
           </div>
           <DialogFooter>
-            {isRenewal && <Button variant="secondary" className="mr-auto" disabled={templateForm.content === defaultReminderText}
-              onClick={() => setTemplateForm({ ...templateForm, content: defaultReminderText })}>{t("renewal.resetTemplate")}</Button>}
+            {isRenewal && <Button variant="secondary" className="mr-auto" disabled={templateForm.content === reminderTemplate.content}
+              onClick={() => setTemplateForm({ ...templateForm, content: reminderTemplate.content })}>{t("renewal.resetTemplate")}</Button>}
             <DialogClose asChild>
               <Button variant="ghost">{t("common.cancel")}</Button>
             </DialogClose>
