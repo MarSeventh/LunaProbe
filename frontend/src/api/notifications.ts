@@ -1,3 +1,4 @@
+import type { ItemNotifications } from "../../../shared/notifications";
 import api from "./client";
 import type { RenewalRules } from "@/lib/renewal";
 import type {
@@ -168,8 +169,6 @@ const normalizeSettings = (settings: any): NotificationSettings => {
       diskThreshold: 90,
       channels: [],
     },
-    specificMonitors: {},
-    specificAgents: {},
   };
 
   if (!settings) {
@@ -214,61 +213,6 @@ const normalizeSettings = (settings: any): NotificationSettings => {
       ),
       channels: normalizeChannelIds(settings.agents.channels),
     };
-  }
-
-  if (settings.specificMonitors) {
-    Object.entries(settings.specificMonitors).forEach(
-      ([monitorId, monitorSetting]: [string, any]) => {
-        normalized.specificMonitors[monitorId] = {
-          enabled: normalizeBoolean(monitorSetting?.enabled),
-          onDown: normalizeBoolean(
-            monitorSetting?.onDown ?? monitorSetting?.on_down
-          ),
-          onRecovery: normalizeBoolean(
-            monitorSetting?.onRecovery ?? monitorSetting?.on_recovery
-          ),
-          channels: normalizeChannelIds(monitorSetting?.channels),
-        };
-      }
-    );
-  }
-
-  if (settings.specificAgents) {
-    Object.entries(settings.specificAgents).forEach(
-      ([agentId, agentSetting]: [string, any]) => {
-        normalized.specificAgents[agentId] = {
-          enabled: normalizeBoolean(agentSetting?.enabled),
-          onOffline: normalizeBoolean(
-            agentSetting?.onOffline ?? agentSetting?.on_offline
-          ),
-          onRecovery: normalizeBoolean(
-            agentSetting?.onRecovery ?? agentSetting?.on_recovery
-          ),
-          onCpuThreshold: normalizeBoolean(
-            agentSetting?.onCpuThreshold ?? agentSetting?.on_cpu_threshold
-          ),
-          cpuThreshold: normalizeNumber(
-            agentSetting?.cpuThreshold ?? agentSetting?.cpu_threshold,
-            normalized.agents.cpuThreshold
-          ),
-          onMemoryThreshold: normalizeBoolean(
-            agentSetting?.onMemoryThreshold ?? agentSetting?.on_memory_threshold
-          ),
-          memoryThreshold: normalizeNumber(
-            agentSetting?.memoryThreshold ?? agentSetting?.memory_threshold,
-            normalized.agents.memoryThreshold
-          ),
-          onDiskThreshold: normalizeBoolean(
-            agentSetting?.onDiskThreshold ?? agentSetting?.on_disk_threshold
-          ),
-          diskThreshold: normalizeNumber(
-            agentSetting?.diskThreshold ?? agentSetting?.disk_threshold,
-            normalized.agents.diskThreshold
-          ),
-          channels: normalizeChannelIds(agentSetting?.channels),
-        };
-      }
-    );
   }
 
   return normalized;
@@ -389,115 +333,14 @@ export const getNotificationTemplates = async (): Promise<{
   }
 };
 
-// 保存通知设置
-export const saveNotificationSettings = async (
-  settings: NotificationSettings
-): Promise<{
-  success: boolean;
-  message?: string;
-}> => {
-  try {
-    // 创建一个请求队列，用于批量保存设置
-    const saveRequests: Promise<any>[] = [];
+export async function saveNotificationSettings(settings: NotificationSettings, renewal?: RenewalRules) {
+  await api.put("/api/notifications/settings", { ...settings, renewal });
+}
 
-    // 转换全局监控设置
-    const monitorSettings = {
-      target_type: "global-monitor",
-      enabled: settings.monitors.enabled,
-      on_down: settings.monitors.onDown,
-      on_recovery: settings.monitors.onRecovery,
-      channels: JSON.stringify(settings.monitors.channels),
-    };
-
-    saveRequests.push(api.post("/api/notifications/settings", monitorSettings));
-
-    // 转换全局客户端设置
-    const agentSettings = {
-      target_type: "global-agent",
-      enabled: settings.agents.enabled,
-      on_offline: settings.agents.onOffline,
-      on_recovery: settings.agents.onRecovery,
-      on_cpu_threshold: settings.agents.onCpuThreshold,
-      cpu_threshold: settings.agents.cpuThreshold,
-      on_memory_threshold: settings.agents.onMemoryThreshold,
-      memory_threshold: settings.agents.memoryThreshold,
-      on_disk_threshold: settings.agents.onDiskThreshold,
-      disk_threshold: settings.agents.diskThreshold,
-      channels: JSON.stringify(settings.agents.channels),
-    };
-
-    saveRequests.push(api.post("/api/notifications/settings", agentSettings));
-
-    // 处理特定监控设置
-    for (const monitorId in settings.specificMonitors) {
-      const monitorSetting = settings.specificMonitors[monitorId];
-
-      const specificMonitorSettings = {
-        target_type: "monitor",
-        target_id: parseInt(monitorId),
-        enabled: monitorSetting.enabled,
-        on_down: monitorSetting.onDown,
-        on_recovery: monitorSetting.onRecovery,
-        channels: JSON.stringify(monitorSetting.channels),
-      };
-
-      saveRequests.push(
-        api.post("/api/notifications/settings", specificMonitorSettings)
-      );
-    }
-
-    // 处理特定客户端设置
-    for (const agentId in settings.specificAgents) {
-      const agentSetting = settings.specificAgents[agentId];
-
-      const specificAgentSettings = {
-        target_type: "agent",
-        target_id: parseInt(agentId),
-        enabled: agentSetting.enabled,
-        on_offline: agentSetting.onOffline,
-        on_recovery: agentSetting.onRecovery,
-        on_cpu_threshold: agentSetting.onCpuThreshold,
-        cpu_threshold: agentSetting.cpuThreshold,
-        on_memory_threshold: agentSetting.onMemoryThreshold,
-        memory_threshold: agentSetting.memoryThreshold,
-        on_disk_threshold: agentSetting.onDiskThreshold,
-        disk_threshold: agentSetting.diskThreshold,
-        channels: JSON.stringify(agentSetting.channels),
-      };
-
-      saveRequests.push(
-        api.post("/api/notifications/settings", specificAgentSettings)
-      );
-    }
-
-    // 并行执行所有保存请求
-    const results = await Promise.all(saveRequests);
-
-    // 检查是否有任何请求失败
-    const failedRequests = results.filter(
-      (response) => !response.data?.success
-    );
-
-    if (failedRequests.length > 0) {
-      console.error("部分通知设置保存失败:", failedRequests);
-      return {
-        success: false,
-        message: "部分通知设置保存失败",
-      };
-    }
-
-    return {
-      success: true,
-      message: "通知设置保存成功",
-    };
-  } catch (error) {
-    console.error("保存通知设置失败:", error);
-    return {
-      success: false,
-      message: "保存通知设置失败",
-    };
-  }
-};
+export async function getItemNotifications(type: "monitor" | "agent", id: number) {
+  const response = await api.get<ItemNotifications>("/api/notifications/settings/" + type + "/" + id);
+  return response.data;
+}
 
 // 创建通知渠道
 export const createNotificationChannel = async (

@@ -1,3 +1,4 @@
+import { agentRules, monitorRules } from "../models/notification";
 import {
   NotificationChannel,
   NotificationTemplate,
@@ -12,7 +13,7 @@ import {
   notificationSettings,
   notificationHistory,
 } from "../db/schema";
-import { eq, desc, asc, and, count, isNull, inArray, or } from "drizzle-orm";
+import { eq, desc, asc, and, count, isNull, inArray, or, sql } from "drizzle-orm";
 
 // 获取指定用户的所有通知渠道
 export const getNotificationChannels = async (userId: number): Promise<
@@ -237,7 +238,8 @@ export const getGlobalSettings = async (userId: number): Promise<{
   const monitorSettings = await db
     .select()
     .from(notificationSettings)
-    .where(and(eq(notificationSettings.target_type, "global-monitor"), eq(notificationSettings.user_id, userId)));
+    .where(and(eq(notificationSettings.target_type, "global-monitor"), eq(notificationSettings.user_id, userId)))
+    .orderBy(asc(notificationSettings.id)).limit(1);
 
   const agentSettings = await db
     .select()
@@ -251,30 +253,18 @@ export const getGlobalSettings = async (userId: number): Promise<{
   };
 };
 
-// 获取指定用户的特定对象的通知设置
-export const getSpecificSettings = async (
-  userId: number,
-  targetType: "monitor" | "agent",
-  targetId?: number
-): Promise<NotificationSettings[]> => {
-  if (targetId !== undefined) {
-    return await db
-      .select()
-      .from(notificationSettings)
-      .where(
-        and(
-          eq(notificationSettings.target_type, targetType),
-          eq(notificationSettings.target_id, targetId),
-          eq(notificationSettings.user_id, userId)
-        )
-      );
-  }
-  return await db
-    .select()
-    .from(notificationSettings)
-    .where(and(eq(notificationSettings.target_type, targetType), eq(notificationSettings.user_id, userId)));
-};
-
+// 启用的单项规则（包括静音规则）优先；旧版未启用的单项规则仍跟随全局。
+export async function effectiveSettings(userId: number, type: "monitor" | "agent", id: number): Promise<NotificationSettings | undefined> {
+  const settings = notificationSettings;
+  const [row] = await db.select().from(settings).where(and(
+    eq(settings.user_id, userId),
+    or(
+      and(eq(settings.target_type, type), eq(settings.target_id, id), eq(settings.enabled, 1)),
+      eq(settings.target_type, "global-" + type),
+    ),
+  )).orderBy(desc(sql`${settings.target_type} = ${type}`), asc(settings.id)).limit(1);
+  return row?.enabled ? row : undefined;
+}
 
 // 创建或更新通知设置
 export const createOrUpdateSettings = async (
@@ -418,105 +408,16 @@ export const getNotificationHistory = async (filter: {
 
 // 获取指定用户的完整通知配置
 export const getNotificationConfig = async (userId: number): Promise<NotificationConfig> => {
-  // 获取所有渠道
-  const channels = await getNotificationChannels(userId);
-
-  // 获取所有模板
-  const templates = await getNotificationTemplates(userId);
-
-  // 获取全局设置
-  const globalSettings = await getGlobalSettings(userId);
-
-  // 获取特定监控项设置
-  const monitorSettings = await getSpecificSettings(userId, "monitor");
-
-  // 获取特定客户端设置
-  const agentSettings = await getSpecificSettings(userId, "agent");
-
-  // 构建通知配置
-  const config: NotificationConfig = {
-    channels: channels,
-    templates: templates,
+  const [channels, templates, global] = await Promise.all([
+    getNotificationChannels(userId), getNotificationTemplates(userId), getGlobalSettings(userId),
+  ]);
+  return {
+    channels, templates,
     settings: {
-      monitors: {
-        enabled: false,
-        onDown: false,
-        onRecovery: false,
-        channels: [],
-      },
-      agents: {
-        enabled: false,
-        onOffline: false,
-        onRecovery: false,
-        onCpuThreshold: false,
-        cpuThreshold: 90,
-        onMemoryThreshold: false,
-        memoryThreshold: 85,
-        onDiskThreshold: false,
-        diskThreshold: 90,
-        channels: [],
-      },
-      specificMonitors: {},
-      specificAgents: {},
+      monitors: monitorRules(global.monitorSettings),
+      agents: agentRules(global.agentSettings),
     },
   };
-
-  // 如果找到全局设置，应用到配置对象
-  if (globalSettings.monitorSettings) {
-    config.settings.monitors = {
-      enabled: globalSettings.monitorSettings.enabled,
-      onDown: globalSettings.monitorSettings.on_down,
-      onRecovery: globalSettings.monitorSettings.on_recovery,
-      channels: JSON.parse(globalSettings.monitorSettings.channels || "[]"),
-    };
-  }
-
-  if (globalSettings.agentSettings) {
-    config.settings.agents = {
-      enabled: globalSettings.agentSettings.enabled,
-      onOffline: globalSettings.agentSettings.on_offline,
-      onRecovery: globalSettings.agentSettings.on_recovery,
-      onCpuThreshold: globalSettings.agentSettings.on_cpu_threshold,
-      cpuThreshold: globalSettings.agentSettings.cpu_threshold,
-      onMemoryThreshold: globalSettings.agentSettings.on_memory_threshold,
-      memoryThreshold: globalSettings.agentSettings.memory_threshold,
-      onDiskThreshold: globalSettings.agentSettings.on_disk_threshold,
-      diskThreshold: globalSettings.agentSettings.disk_threshold,
-      channels: JSON.parse(globalSettings.agentSettings.channels || "[]"),
-    };
-  }
-
-  // 处理特定监控项设置
-  for (const setting of monitorSettings) {
-    const monitorId = setting.target_id!.toString();
-
-    config.settings.specificMonitors[monitorId] = {
-      enabled: setting.enabled,
-      onDown: setting.on_down,
-      onRecovery: setting.on_recovery,
-      channels: JSON.parse(setting.channels),
-    };
-  }
-
-  // 处理特定客户端设置
-  for (const setting of agentSettings) {
-    const agentId = setting.target_id!.toString();
-
-    config.settings.specificAgents[agentId] = {
-      enabled: setting.enabled,
-      onOffline: setting.on_offline,
-      onRecovery: setting.on_recovery,
-      onCpuThreshold: setting.on_cpu_threshold,
-      cpuThreshold: setting.cpu_threshold,
-      onMemoryThreshold: setting.on_memory_threshold,
-      memoryThreshold: setting.memory_threshold,
-      onDiskThreshold: setting.on_disk_threshold,
-      diskThreshold: setting.disk_threshold,
-      channels: JSON.parse(setting.channels),
-    };
-  }
-
-  return config;
 };
 
 /**

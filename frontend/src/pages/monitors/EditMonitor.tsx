@@ -1,3 +1,5 @@
+import ItemNotificationFields from "@/components/ItemNotificationFields";
+import type { NotificationOverride } from "../../../../shared/notifications";
 import MonitorNameFields from "@/components/MonitorNameFields";
 import { monitorName, splitMonitorName } from "@/lib/monitorGroups";
 import { toast } from "sonner";
@@ -43,6 +45,8 @@ const EditMonitor = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { id } = useParams<{ id: string }>();
+  const [notification, setNotification] = useState<NotificationOverride>();
+  useEffect(() => { setNotification(undefined); }, [id]);
   const [loading, setLoading] = useState(false);
   const [loadingData, setLoadingData] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -200,6 +204,11 @@ const EditMonitor = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (notification?.mode === "custom" && !notification.rules.channels.length) {
+      toast.error(t("notifications.channels.selectChannels"));
+      return;
+    }
+
     if (!id) return;
 
     setLoading(true);
@@ -219,6 +228,7 @@ const EditMonitor = () => {
         headers: headersData,
         body: formData.body,
         remark: formData.remark,
+        notification,
       });
 
       if (response.success) {
@@ -474,6 +484,7 @@ const EditMonitor = () => {
                   placeholder={t("monitor.form.remarkPlaceholder")}
                 />
               </Box>
+              <ItemNotificationFields key={id} type="monitor" id={Number(id)} onChange={setNotification} />
             </Flex>
           </Box>
 

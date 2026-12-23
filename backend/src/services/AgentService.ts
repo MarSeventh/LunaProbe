@@ -4,6 +4,7 @@ import type { Agent } from "../models/agent";
 import { renewalSchema } from "../models/renewal";
 import * as AgentRepository from "../repositories";
 import { generateToken, verifyToken } from "../utils/jwt";
+import { itemRuleStatements } from "../repositories/alertRules";
 import { handleAgentStatusNotification, handleAgentThresholdNotification } from "../jobs/agent-task";
 
 /**
@@ -132,6 +133,7 @@ export async function updateAgentService(
   userId: number,
   agentId: number,
   updateData: {
+    notification?: unknown;
     renewal?: unknown;
     geo_override?: unknown;
     name?: string;
@@ -172,10 +174,12 @@ export async function updateAgentService(
     for (const field of ["hostname", "os", "version", "status", "remark"] as const) {
       if (updateData[field] !== undefined) changes[field] = updateData[field] ?? null;
     }
-    if (!Object.keys(changes).length) {
+    const statements = await itemRuleStatements(userId, "agent", agentId, updateData.notification);
+    if (!statements) return { success: false, message: "通知设置无效", status: 400 };
+    if (!Object.keys(changes).length && !statements.length) {
       return { success: false, message: "缺少需要更新的字段", status: 400 };
     }
-    const { token, ...updatedAgent } = await AgentRepository.updateAgent(agentId, changes);
+    const { token, ...updatedAgent } = await AgentRepository.updateAgent(agentId, changes, statements);
 
     return {
       success: true,
@@ -400,19 +404,13 @@ export async function updateAgentStatusService(
       else await notification;
     }
 
-    // 取出 metrics中的最新一条数据用于通知
-    const latestMetric = metrics[metrics.length - 1];
-    await handleAgentThresholdNotification(
-      agent.id,
-      "cpu",
-      latestMetric.cpu_usage
+    const latest = metrics[metrics.length - 1];
+    const thresholdCheck = handleAgentThresholdNotification(
+      { ...agent, hostname: info.hostname, os: info.os, ip_addresses: JSON.stringify(info.ip_addresses) },
+      latest.cpu_usage, latest.memory_usage_rate, statusData[statusData.length - 1]?.disks ?? [],
     );
-
-    await handleAgentThresholdNotification(
-      agent.id,
-      "memory",
-      latestMetric.memory_usage_rate
-    );
+    if (waitUntil) waitUntil(thresholdCheck);
+    else await thresholdCheck;
 
     return {
       agentId: agent.id,

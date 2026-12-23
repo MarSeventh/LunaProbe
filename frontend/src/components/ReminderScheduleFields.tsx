@@ -32,7 +32,7 @@ export default function ReminderScheduleFields({ value, onChange }: ReminderSche
 
   return (
     <div className="grid min-w-0 gap-4 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         {t("renewal.time")}
         <div className="flex items-center gap-2 tabular-nums">
           {parts.map((part, index) => (
@@ -41,7 +41,7 @@ export default function ReminderScheduleFields({ value, onChange }: ReminderSche
               onChange({ ...value, time });
             }}>
               {index === 1 && ":"}
-              <SelectTrigger className="w-20" aria-label={t(index ? "renewal.minute" : "renewal.hour")}>
+              <SelectTrigger className="h-8 w-18" aria-label={t(index ? "renewal.minute" : "renewal.hour")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -59,11 +59,12 @@ export default function ReminderScheduleFields({ value, onChange }: ReminderSche
         {choices.map(day => {
           const selected = value.days.includes(day);
           return (
-            <Button type="button" key={day} size="sm" variant={selected ? "default" : "outline"}
+            <button type="button" key={day}
+              className="h-8 cursor-pointer rounded-lg border px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/50 aria-pressed:border-primary/30 aria-pressed:bg-primary/10 aria-pressed:text-primary disabled:cursor-default"
               aria-pressed={selected} disabled={selected ? value.days.length === 1 : value.days.length >= 30}
               onClick={() => toggle(day)}>
               {day ? t("renewal.dayCount", { count: day }) : t("renewal.sameDay")}
-            </Button>
+            </button>
           );
         })}
         <div className="flex items-center gap-1">
@@ -79,12 +80,14 @@ export default function ReminderScheduleFields({ value, onChange }: ReminderSche
             aria-label={t("renewal.customDay")} disabled={!canAdd} onClick={addDay}><Plus /></Button>
         </div>
       </div>
-      {(["overdue", "includeAuto"] as const).map(field => (
-        <label key={field} className="flex items-center justify-between gap-3">
-          {t("renewal." + field)}
-          <Switch checked={value[field]} onCheckedChange={checked => onChange({ ...value, [field]: checked })} />
-        </label>
-      ))}
+      <div className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
+        {(["overdue", "includeAuto"] as const).map(field => (
+          <label key={field} className="flex items-center justify-between gap-3">
+            {t("renewal." + field)}
+            <Switch checked={value[field]} onCheckedChange={checked => onChange({ ...value, [field]: checked })} />
+          </label>
+        ))}
+      </div>
     </div>
   );
 }

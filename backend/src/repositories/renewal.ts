@@ -1,29 +1,19 @@
-import { and, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, eq, lt, sql } from "drizzle-orm";
 import type { RenewalRules } from "../../../shared/renewal";
 
+import { rulesSchema } from "../models/renewal";
 import { db } from "../config";
 import { agents, notificationChannels, notificationSettings, renewalRules, renewalDeliveries } from "../db/schema";
 
 export async function getRenewalRules(userId: number): Promise<RenewalRules | null> {
   const [row] = await db.select().from(renewalRules).where(eq(renewalRules.user_id, userId));
-  if (!row) return null;
-  const channels = await db.select({ id: notificationChannels.id }).from(notificationChannels)
-    .where(eq(notificationChannels.created_by, userId));
-  const owned = new Set(channels.map((channel: { id: number }) => channel.id));
-  const config: RenewalRules = row.config;
-  return { ...config, channels: config.channels.filter(id => owned.has(id)) };
+  return row ? rulesSchema.parse(row.config) : null;
 }
 
-export async function saveRenewalRules(userId: number, config: RenewalRules) {
-  if (config.channels.length) {
-    const owned = await db.select({ id: notificationChannels.id }).from(notificationChannels)
-      .where(and(eq(notificationChannels.created_by, userId), inArray(notificationChannels.id, config.channels)));
-    if (owned.length !== config.channels.length) return false;
-  }
+export function renewalStatement(userId: number, config: RenewalRules) {
   const now = new Date().toISOString();
-  await db.insert(renewalRules).values({ user_id: userId, config, created_at: now, updated_at: now })
+  return db.insert(renewalRules).values({ user_id: userId, config, created_at: now, updated_at: now })
     .onConflictDoUpdate({ target: renewalRules.user_id, set: { config, updated_at: now } });
-  return true;
 }
 
 export interface ReminderCandidate {
@@ -42,13 +32,16 @@ export async function pendingRenewals(day: string, time: string, retryBefore: st
     WITH candidates AS (
       SELECT a.id, a.name, a.created_by AS owner, a.renewal, COALESCE(a.geo_override, a.geo_auto) AS location,
         r.config, json_extract(a.renewal, '$.due') AS due,
-        CASE WHEN json_extract(r.config, '$.inheritChannels') THEN s.channels
-          ELSE json_extract(r.config, '$.channels') END AS destinations,
+        s.channels AS destinations,
         COALESCE(json_extract(a.renewal, '$.schedule'), r.config) AS schedule
       FROM ${renewalRules} r JOIN ${agents} a ON a.created_by = r.user_id
       JOIN ${notificationSettings} s ON s.id = (
         SELECT id FROM ${notificationSettings}
-        WHERE user_id = r.user_id AND target_type = 'global-agent' ORDER BY id LIMIT 1
+        WHERE user_id = r.user_id AND (
+          (target_type = 'agent' AND target_id = a.id AND enabled = 1)
+          OR target_type = 'global-agent'
+        )
+        ORDER BY (target_type = 'agent') DESC, id LIMIT 1
       )
       WHERE s.enabled = 1 AND json_extract(r.config, '$.enabled') = 1 AND a.renewal IS NOT NULL
         AND json_extract(a.renewal, '$.remind') = 1

@@ -2,8 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CalendarClock } from "lucide-react";
 import { Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch } from "@/components/ui";
-import ReminderScheduleFields from "@/components/ReminderScheduleFields";
-import { currencies, cycles, defaultSchedule, type Renewal } from "@/lib/renewal";
+import { currencies, cycles, type Renewal } from "@/lib/renewal";
 
 interface RenewalFieldsProps {
   value: Renewal | null;
@@ -79,27 +78,6 @@ export default function RenewalFields({ value, onChange }: RenewalFieldsProps) {
           {t("renewal.autoMark")}
           <Switch checked={value.auto} onCheckedChange={auto => patch({ auto })} />
         </label>
-        {value.due && <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            {t("renewal.remind")}
-            <Select value={!value.remind ? "off" : value.schedule ? "custom" : "inherit"}
-              onValueChange={mode => patch({
-                remind: mode !== "off",
-                schedule: mode === "custom" ? value.schedule ?? defaultSchedule : null,
-              })}>
-              <SelectTrigger aria-label={t("renewal.remind")}><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {["inherit", "custom", "off"].map(mode => (
-                  <SelectItem key={mode} value={mode}>{t("renewal." + mode)}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          {value.remind && <>
-            {value.schedule && <ReminderScheduleFields value={value.schedule} onChange={schedule => patch({ schedule })} />}
-            <p className="text-xs text-muted-foreground">{t("renewal.channelHint")}</p>
-          </>}
-        </>}
       </>}
     </fieldset>
   );

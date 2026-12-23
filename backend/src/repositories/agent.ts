@@ -153,9 +153,12 @@ function buildAgentUpdate(id: number, changes: Partial<typeof agents.$inferInser
     .where(eq(agents.id, id));
 }
 
-export async function updateAgent(id: number, changes: Partial<typeof agents.$inferInsert>) {
+export async function updateAgent(id: number, changes: Partial<typeof agents.$inferInsert>, statements: unknown[] = []) {
   try {
-    const updatedAgent = await buildAgentUpdate(id, changes).returning();
+    const update = Object.keys(changes).length
+      ? buildAgentUpdate(id, changes).returning()
+      : db.select().from(agents).where(eq(agents.id, id));
+    const updatedAgent = statements.length ? (await db.batch([update, ...statements]))[0] : await update;
     return updatedAgent[0];
   } catch (error) {
     console.error("更新客户端失败:", error);

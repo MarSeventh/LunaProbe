@@ -1,5 +1,12 @@
 const zhCN = {
   translation: {
+    "app.updated": "新版已就绪，保存当前操作后可刷新。",
+    "app.reload": "刷新",
+    "notifications.mode.inherit": "跟随全局",
+    "notifications.mode.custom": "自定义",
+    "notifications.mode.off": "关闭",
+    "notifications.globalOff": "全局通知已关闭",
+    "notifications.channelOff": "已停用",
     "renewal.info": "续费信息",
     "renewal.due": "到期日期",
     "renewal.provider": "服务商",
@@ -17,10 +24,10 @@ const zhCN = {
     "renewal.auto": "自动续费",
     "renewal.manual": "手动续费",
     "renewal.remind": "到期提醒",
-    "renewal.inherit": "跟随全局",
-    "renewal.custom": "自定义",
+    "renewal.inherit": "按全局时间",
+    "renewal.custom": "自定义时间",
     "renewal.off": "关闭",
-    "renewal.channelHint": "请在「设置 → 通知 → 全局 → 主机监控通知」中启用到期提醒。",
+    "renewal.channelHint": "全局到期提醒已关闭",
     "renewal.clear": "保存后将清除这台主机的续费信息。",
     "renewal.time": "提醒时间（北京时间）",
     "renewal.hour": "小时",
@@ -31,8 +38,6 @@ const zhCN = {
     "renewal.customDay": "添加提前天数",
     "renewal.overdue": "过期后每天继续提醒",
     "renewal.includeAuto": "包含自动续费的主机",
-    "renewal.inheritChannels": "使用主机通知渠道",
-    "renewal.pickChannels": "请选择 1 至 20 个已启用的通知渠道",
     "renewal.addChannel": "请先在「通知渠道」中添加并启用渠道。",
     "renewal.template": "主机到期提醒",
     "renewal.resetTemplate": "恢复默认",
@@ -644,8 +649,6 @@ const zhCN = {
     "notifications.tabs.settings": "通知设置",
     "notifications.tabs.templates": "模板",
     "notifications.tabs.global": "全局",
-    "notifications.tabs.specificMonitors": "网站",
-    "notifications.tabs.specificAgents": "主机",
     "notifications.channels.title": "通知渠道",
     "notifications.channels.description":
       "配置不同的通知渠道，以接收关于监控和客户端的通知。",
@@ -696,20 +699,14 @@ const zhCN = {
     "notifications.channels.selected": "个已选择",
     "notifications.settings.title": "通知设置",
     "notifications.settings.description": "配置触发通知的事件和条件",
-    "notifications.settings.monitors": "网站监控器通知",
+    "notifications.settings.monitors": "网站通知",
     "notifications.settings.monitors.description":
       "当网站监控状态变化时发送通知",
-    "notifications.settings.agents": "主机监控通知",
+    "notifications.settings.agents": "主机通知",
     "notifications.settings.agents.description":
       "主机上下线、资源超限和到期提醒",
     "notifications.settings.enable": "启用通知",
     "notifications.settings.threshold": "触发阈值",
-    "notifications.specificMonitors.description":
-      "配置针对特定网站监控的通知设置，这些设置将覆盖全局通知设置",
-    "notifications.specificAgents.description":
-      "配置针对特定客户端的通知设置，这些设置将覆盖全局通知设置",
-    "notifications.specificSettings.override": "自定义设置",
-    "notifications.specificSettings.channels": "选择通知渠道",
     "notifications.templates.title": "通知模板",
     "notifications.templates.add": "添加模板",
     "notifications.templates.comingSoon": "模板功能即将推出，敬请期待！",
@@ -727,8 +724,6 @@ const zhCN = {
       "自定义不同场景的通知模板，可以根据需要编辑消息内容和格式。",
     "notifications.save.success": "通知设置保存成功",
     "notifications.save.error": "通知设置保存失败",
-    "notifications.globalSettings.description":
-      "配置全局通知设置，包括通知渠道、监控设置和消息模板。这些设置将应用于所有监控和客户端，除非被特定的配置覆盖。",
 
     // 通知变量
     "notifications.variables.name": "名称",
@@ -746,13 +741,13 @@ const zhCN = {
     "notifications.variables.os": "操作系统",
 
     // 通知事件类型
-    "notifications.events.onDownOnly": "仅服务故障时发送通知",
-    "notifications.events.onRecovery": "服务恢复时发送通知",
-    "notifications.events.onOffline": "客户端离线时发送通知",
-    "notifications.events.onRecoveryAgent": "客户端恢复在线时发送通知",
-    "notifications.events.onCpuThreshold": "CPU 使用率超过阈值时发送通知",
-    "notifications.events.onMemoryThreshold": "内存使用率超过阈值时发送通知",
-    "notifications.events.onDiskThreshold": "磁盘使用率超过阈值时发送通知",
+    "notifications.events.onDownOnly": "网站故障",
+    "notifications.events.onRecovery": "网站恢复",
+    "notifications.events.onOffline": "主机离线",
+    "notifications.events.onRecoveryAgent": "主机上线",
+    "notifications.events.onCpuThreshold": "CPU 使用率",
+    "notifications.events.onMemoryThreshold": "内存使用率",
+    "notifications.events.onDiskThreshold": "磁盘使用率",
 
     // 通知阈值
     "notifications.threshold.label": "阈值:",

@@ -26,9 +26,6 @@ export const renewalSchema: z.ZodType<Renewal> = z.object({
 
 export const rulesSchema: z.ZodType<RenewalRules> = schedule.extend({
   enabled: z.boolean(),
-  inheritChannels: z.boolean().optional(),
-  channels: z.array(z.number().int().positive()).max(20)
-    .refine(ids => new Set(ids).size === ids.length),
   template: z.string().trim().max(500),
   language: z.enum(["zh", "en"]),
-}).refine(rule => !rule.enabled || rule.inheritChannels || rule.channels.length > 0);
+}).strip(); // 兼容旧备份中的 channels、inheritChannels，渠道统一由主机通知管理。

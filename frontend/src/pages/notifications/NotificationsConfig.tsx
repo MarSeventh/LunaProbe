@@ -1,5 +1,5 @@
 import DeleteDialog from "@/components/DeleteDialog";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import {
   Box,
   Flex,
@@ -35,10 +35,7 @@ import {
 import { PlusIcon } from "@radix-ui/react-icons";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
-import { getAllMonitors } from "../../api/monitors";
-import { Monitor } from "../../types/monitors";
-import { getAllAgents } from "../../api/agents";
-import { Agent } from "../../types/agents";
+import { Globe, Server } from "lucide-react";
 import {
   getNotificationConfig,
   getRenewalRules,
@@ -56,8 +53,8 @@ import type {
   NotificationChannel as ApiNotificationChannel,
   NotificationTemplate as ApiNotificationTemplate,
 } from "../../types/notification";
-import ChannelSelector from "../../components/ChannelSelector";
-import RenewalSettings from "./RenewalSettings";
+import NotificationFields from "@/components/NotificationFields";
+import ReminderScheduleFields from "@/components/ReminderScheduleFields";
 import { defaultSchedule, type RenewalRules } from "@/lib/renewal";
 
 const defaultReminderText = "${name} · ${due} · ${remaining}\n${region} · ${provider} · ${price} / ${cycle} · ${auto}";
@@ -69,11 +66,7 @@ const NotificationsConfig = () => {
   const [settings, setSettings] = useState<ApiNotificationSettings | null>(
     null
   );
-  const [monitors, setMonitors] = useState<Monitor[]>([]);
-  const [agents, setAgents] = useState<Agent[]>([]);
   const [loading, setLoading] = useState(true);
-  const [monitorsLoading, setMonitorsLoading] = useState(true);
-  const [agentsLoading, setAgentsLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [tab, setTab] = useState("global");
   const [savedRenewal, setSavedRenewal] = useState<RenewalRules>();
@@ -146,22 +139,17 @@ const NotificationsConfig = () => {
   ];
 
   useEffect(() => {
-    loadData();
-    loadMonitorsAndAgents();
-  }, [t]);
-
-  useEffect(() => {
     let active = true;
     getRenewalRules().then(rules => {
       if (active) setSavedRenewal(rules ?? {
-        ...defaultSchedule, enabled: false, inheritChannels: true, channels: [], template: "", language: "zh",
+        ...defaultSchedule, enabled: false, template: "", language: "zh",
       });
     }).catch(() => { if (active) toast.error(t("notifications.fetch.error")); });
     return () => { active = false; };
   }, [t]);
 
   // 加载所有配置数据
-  const loadData = async (reloadSettings = false) => {
+  const loadData = useCallback(async () => {
     try {
       setLoading(true);
       const configResponse = await getNotificationConfig();
@@ -170,7 +158,7 @@ const NotificationsConfig = () => {
         setChannels(configResponse.data.channels);
         setTemplates(configResponse.data.templates);
         const loaded = configResponse.data;
-        setSettings(previous => reloadSettings || !previous ? loaded.settings : previous);
+        setSettings(previous => previous ?? loaded.settings);
       } else {
         console.error("获取通知配置失败:", configResponse.message);
         toast.error(t("notifications.fetch.error"));
@@ -181,151 +169,30 @@ const NotificationsConfig = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [t]);
 
-  // 加载监控和客户端数据
-  const loadMonitorsAndAgents = async () => {
-    setMonitorsLoading(true);
-    setAgentsLoading(true);
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
-    const monitorsResponse = await getAllMonitors();
-    if (monitorsResponse.success && monitorsResponse.monitors) {
-      setMonitors(monitorsResponse.monitors);
-    } else {
-      console.error("获取监控数据失败:", monitorsResponse.message);
-    }
-    setMonitorsLoading(false);
-
-    const agentsResponse = await getAllAgents();
-    if (agentsResponse.success && agentsResponse.agents) {
-      setAgents(agentsResponse.agents);
-    }
-    setAgentsLoading(false);
-  };
-
-  // 处理全局监控设置变更
-  const handleMonitorSettingChange = (key: string, value: any) => {
-    if (!settings) return;
-
-    setSettings({
-      ...settings,
-      monitors: {
-        ...settings.monitors,
-        [key]: value,
-      },
-    });
-  };
-
-  // 处理全局客户端设置变更
-  const handleAgentSettingChange = (key: string, value: any) => {
-    if (!settings) return;
-
-    setSettings({
-      ...settings,
-      agents: {
-        ...settings.agents,
-        [key]: value,
-      },
-    });
-  };
-
-  // 处理特定监控设置变更
-  const handleSpecificMonitorSettingChange = (
-    monitorId: string,
-    key: string,
-    value: any
-  ) => {
-    if (!settings) return;
-
-    const currentSettings = settings.specificMonitors[monitorId] || {
-      enabled: false,
-      onDown: false,
-      onRecovery: false,
-      channels: [],
-    };
-
-    let updatedSettings = {
-      ...currentSettings,
-      [key]: value,
-    };
-
-    setSettings({
-      ...settings,
-      specificMonitors: {
-        ...settings.specificMonitors,
-        [monitorId]: updatedSettings,
-      },
-    });
-  };
-
-  // 处理特定客户端设置变更
-  const handleSpecificAgentSettingChange = (
-    agentId: string,
-    key: string,
-    value: any
-  ) => {
-    if (!settings) return;
-
-    const currentSettings = settings.specificAgents[agentId] || {
-      enabled: false,
-      onOffline: false,
-      onRecovery: false,
-      onCpuThreshold: false,
-      cpuThreshold: 90,
-      onMemoryThreshold: false,
-      memoryThreshold: 85,
-      onDiskThreshold: false,
-      diskThreshold: 90,
-      channels: [],
-    };
-
-    let updatedSettings = {
-      ...currentSettings,
-      [key]: value,
-    };
-
-    setSettings({
-      ...settings,
-      specificAgents: {
-        ...settings.specificAgents,
-        [agentId]: updatedSettings,
-      },
-    });
-  };
-
-  // 保存所有设置
   const handleSave = async () => {
     if (!settings || saving) return;
     const activeIds = new Set(activeChannels.map(channel => channel.id));
-    const destinations = renewal?.inheritChannels ? settings.agents.channels : renewal?.channels ?? [];
-    const selected = destinations.filter(id => activeIds.has(id));
-    if (settings.agents.enabled && renewal?.enabled && (!selected.length || selected.length > 20)) {
-      toast.error(t("renewal.pickChannels"));
-      setTab("global");
+    if ([settings.monitors, settings.agents].some(rules =>
+      rules.enabled && !rules.channels.some(id => activeIds.has(id)))) {
+      toast.error(t("notifications.channels.selectChannels"));
       return;
     }
-
     setSaving(true);
     try {
-      const response = await saveNotificationSettings(settings);
-
-      if (response.success) {
-        if (renewalDraft) {
-          const rules = {
-            ...renewalDraft, language,
-            enabled: renewalDraft.enabled && (!!renewalDraft.inheritChannels || selected.length > 0),
-            channels: renewalDraft.inheritChannels ? [] : selected,
-          } satisfies RenewalRules;
-          await saveRenewalRules(rules);
-          setSavedRenewal(rules);
-          setRenewalDraft(undefined);
-        }
-        toast.success(t("notifications.save.success"));
-      } else {
-        toast.error(t("notifications.save.error"));
+      const rules: RenewalRules | undefined = renewalDraft && { ...renewalDraft, language };
+      await saveNotificationSettings(settings, rules);
+      if (rules) {
+        setSavedRenewal(rules);
+        setRenewalDraft(undefined);
       }
-    } catch (err) {
-      console.error("保存通知设置失败", err);
+      toast.success(t("notifications.save.success"));
+    } catch {
       toast.error(t("notifications.save.error"));
     } finally {
       setSaving(false);
@@ -532,7 +399,15 @@ const NotificationsConfig = () => {
       const response = await deleteNotificationChannel(selectedChannelId);
       if (response.success) {
         toast.success(t("notifications.channels.deleteSuccess"));
-        await loadData(true);
+        setSettings(previous => {
+          if (!previous) return null;
+          const keep = (id: number) => id !== selectedChannelId;
+          return {
+            monitors: { ...previous.monitors, channels: previous.monitors.channels.filter(keep) },
+            agents: { ...previous.agents, channels: previous.agents.channels.filter(keep) },
+          };
+        });
+        await loadData();
       } else {
         toast.error(t("notifications.channels.deleteError"));
       }
@@ -813,596 +688,46 @@ const NotificationsConfig = () => {
     );
   };
 
-  // 渲染全局设置Tab
   const renderGlobalSettingsTab = () => {
-    if (!settings) return <Flex justify="center" py="4"><LoadingSpinner /></Flex>;
-
+    if (!settings) return <p>{t("notifications.fetch.error")}</p>;
     return (
-      <Flex direction="column" gap="2">
-        <Box>
-          <Card className="mt-2">
-            <Box p="1">
-              <Flex direction="column" gap="1" className="px-2">
-                <Flex justify="between" align="center">
-                  <Box>
-                    <Text as="p" weight="medium" size="3">
-                      {t("notifications.settings.monitors")}
-                    </Text>
-                    <Text as="p" size="2" color="gray" mt="1">
-                      {t("notifications.settings.monitors.description")}
-                    </Text>
-                  </Box>
-                  <Switch
-                    checked={settings.monitors.enabled}
-                    onCheckedChange={(checked) =>
-                      handleMonitorSettingChange("enabled", checked)
-                    }
-                  />
-                </Flex>
-                {settings.monitors.enabled && (
-                  <Box pl="4">
-                    <Flex direction="column" gap="3">
-                      <Flex align="center" gap="2">
-                        <Switch
-                          checked={settings.monitors.onDown}
-                          onCheckedChange={(checked) =>
-                            handleMonitorSettingChange("onDown", checked)
-                          }
-                        />
-                        <Text className="text-xs">
-                          {t("notifications.events.onDownOnly")}
-                        </Text>
-                      </Flex>
-                      <Flex align="center" gap="2">
-                        <Switch
-                          checked={settings.monitors.onRecovery}
-                          onCheckedChange={(checked) =>
-                            handleMonitorSettingChange("onRecovery", checked)
-                          }
-                        />
-                        <Text className="text-xs">
-                          {t("notifications.events.onRecovery")}
-                        </Text>
-                      </Flex>
-                      <Box>
-                        <Text className="text-xs mb-2">
-                          {t("notifications.specificSettings.channels")}
-                        </Text>
-                        <ChannelSelector
-                          channels={channels}
-                          selectedChannelIds={settings.monitors.channels}
-                          onChange={(channelIds: number[]) =>
-                            handleMonitorSettingChange("channels", channelIds)
-                          }
-                        />
-                      </Box>
-                    </Flex>
-                  </Box>
-                )}
-              </Flex>
-            </Box>
-          </Card>
-        </Box>
-        <Box>
-          <Card className="mt-2">
-            <Box p="1">
-              <Flex direction="column" gap="4" className="px-2">
-                <Flex justify="between" align="center">
-                  <Box>
-                    <Text as="p" weight="medium" size="3">
-                      {t("notifications.settings.agents")}
-                    </Text>
-                    <Text as="p" size="2" color="gray" mt="1">
-                      {t("notifications.settings.agents.description")}
-                    </Text>
-                  </Box>
-                  <Switch
-                    checked={settings.agents.enabled}
-                    onCheckedChange={(checked) =>
-                      handleAgentSettingChange("enabled", checked)
-                    }
-                  />
-                </Flex>
-                {settings.agents.enabled && (
-                  <Box pl="4">
-                    <Flex direction="column" gap="3">
-                      <Flex align="center" gap="2">
-                        <Switch
-                          checked={settings.agents.onOffline}
-                          onCheckedChange={(checked) =>
-                            handleAgentSettingChange("onOffline", checked)
-                          }
-                        />
-                        <Text size="2">
-                          {t("notifications.events.onOffline")}
-                        </Text>
-                      </Flex>
-                      <Flex align="center" gap="2">
-                        <Switch
-                          checked={settings.agents.onRecovery}
-                          onCheckedChange={(checked) =>
-                            handleAgentSettingChange("onRecovery", checked)
-                          }
-                        />
-                        <Text size="2">
-                          {t("notifications.events.onRecoveryAgent")}
-                        </Text>
-                      </Flex>
-                      <Flex align="center" gap="2">
-                        <Switch
-                          checked={settings.agents.onCpuThreshold}
-                          onCheckedChange={(checked) =>
-                            handleAgentSettingChange("onCpuThreshold", checked)
-                          }
-                        />
-                        <Text size="2">
-                          {t("notifications.events.onCpuThreshold")}
-                        </Text>
-                      </Flex>
-                      {settings.agents.onCpuThreshold && (
-                        <Flex pl="6" align="center" gap="2">
-                          <Text size="2">
-                            {t("notifications.threshold.label")}
-                          </Text>
-                          <TextField.Input
-                            size="1"
-                            type="number"
-                            min="0"
-                            max="100"
-                            value={settings.agents.cpuThreshold.toString()}
-                            onChange={(e) =>
-                              handleAgentSettingChange(
-                                "cpuThreshold",
-                                Number(e.target.value)
-                              )
-                            }
-                          />
-                          <Text size="2">
-                            {t("notifications.threshold.percent")}
-                          </Text>
-                        </Flex>
-                      )}
-                      <Flex align="center" gap="2">
-                        <Switch
-                          checked={settings.agents.onMemoryThreshold}
-                          onCheckedChange={(checked) =>
-                            handleAgentSettingChange(
-                              "onMemoryThreshold",
-                              checked
-                            )
-                          }
-                        />
-                        <Text size="2">
-                          {t("notifications.events.onMemoryThreshold")}
-                        </Text>
-                      </Flex>
-                      {settings.agents.onMemoryThreshold && (
-                        <Flex pl="6" align="center" gap="2">
-                          <Text size="2">
-                            {t("notifications.threshold.label")}
-                          </Text>
-                          <TextField.Input
-                            size="1"
-                            type="number"
-                            min="0"
-                            max="100"
-                            value={settings.agents.memoryThreshold.toString()}
-                            onChange={(e) =>
-                              handleAgentSettingChange(
-                                "memoryThreshold",
-                                Number(e.target.value)
-                              )
-                            }
-                          />
-                          <Text size="2">
-                            {t("notifications.threshold.percent")}
-                          </Text>
-                        </Flex>
-                      )}
-                      <Flex align="center" gap="2">
-                        <Switch
-                          checked={settings.agents.onDiskThreshold}
-                          onCheckedChange={(checked) =>
-                            handleAgentSettingChange("onDiskThreshold", checked)
-                          }
-                        />
-                        <Text size="2">
-                          {t("notifications.events.onDiskThreshold")}
-                        </Text>
-                      </Flex>
-                      {settings.agents.onDiskThreshold && (
-                        <Flex pl="6" align="center" gap="2">
-                          <Text size="2">
-                            {t("notifications.threshold.label")}
-                          </Text>
-                          <TextField.Input
-                            size="1"
-                            type="number"
-                            min="0"
-                            max="100"
-                            value={settings.agents.diskThreshold.toString()}
-                            onChange={(e) =>
-                              handleAgentSettingChange(
-                                "diskThreshold",
-                                Number(e.target.value)
-                              )
-                            }
-                          />
-                          <Text size="2">
-                            {t("notifications.threshold.percent")}
-                          </Text>
-                        </Flex>
-                      )}
-                      <Box>
-                        <Text size="2" weight="medium" mb="2">
-                          {t("notifications.specificSettings.channels")}
-                        </Text>
-                        <ChannelSelector
-                          channels={channels}
-                          selectedChannelIds={settings.agents.channels}
-                          onChange={(channelIds) =>
-                            handleAgentSettingChange("channels", channelIds)
-                          }
-                        />
-                      </Box>
-                      {renewal && <RenewalSettings value={renewal} channels={activeChannels} onChange={setRenewalDraft} />}
-                    </Flex>
-                  </Box>
-                )}
-              </Flex>
-            </Box>
-          </Card>
-        </Box>
-      </Flex>
-    );
-  };
-
-  // 渲染特定监控设置Tab
-  const renderSpecificMonitorsTab = () => {
-    if (!settings) return <Flex justify="center" py="4"><LoadingSpinner /></Flex>;
-    if (monitorsLoading) return <Flex justify="center" py="4"><LoadingSpinner /></Flex>;
-
-    if (monitors.length === 0) {
-      return <Text color="gray">{t("monitors.noMonitors")}</Text>;
-    }
-
-    return (
-      <Flex direction="column" gap="2">
-        <Text size="2" color="gray" mb="3">
-          {t("notifications.specificMonitors.description")}
-        </Text>
-
-        {monitors.map((monitor) => {
-          const monitorId = monitor.id.toString();
-          const specificSettings = settings.specificMonitors[monitorId] || {
-            enabled: false,
-            onDown: false,
-            onRecovery: false,
-            channels: [],
-          };
-
+      <form id="global-notifications" className="grid min-w-0 gap-4 py-3"
+        onSubmit={event => { event.preventDefault(); handleSave(); }}>
+        {(["monitors", "agents"] as const).map(key => {
+          const value = settings[key];
+          const Icon = key === "agents" ? Server : Globe;
+          const title = t("notifications.settings." + key);
           return (
-            <Card key={monitorId} className="px-4">
-              <Flex direction="column" gap="3">
-                <Flex justify="between" align="center" gap="3">
-                  <Box>
-                    <Text weight="medium">{monitor.name}</Text>
-                    <Text as="p" size="1" color="gray">
-                      {monitor.url}
-                    </Text>
-                  </Box>
-                  <Switch
-                    checked={specificSettings.enabled}
-                    onCheckedChange={(checked) =>
-                      handleSpecificMonitorSettingChange(
-                        monitorId,
-                        "enabled",
-                        checked
-                      )
-                    }
-                  />
-                </Flex>
-
-                {specificSettings.enabled && (
-                  <Box pl="4">
-                    <Flex direction="column" gap="3">
-                      <Flex align="center" gap="2">
-                        <Switch
-                          checked={specificSettings.onDown}
-                          onCheckedChange={(checked) =>
-                            handleSpecificMonitorSettingChange(
-                              monitorId,
-                              "onDown",
-                              checked
-                            )
-                          }
-                        />
-                        <Text size="2">
-                          {t("notifications.events.onDownOnly")}
-                        </Text>
-                      </Flex>
-                      <Flex align="center" gap="2">
-                        <Switch
-                          checked={specificSettings.onRecovery}
-                          onCheckedChange={(checked) =>
-                            handleSpecificMonitorSettingChange(
-                              monitorId,
-                              "onRecovery",
-                              checked
-                            )
-                          }
-                        />
-                        <Text size="2">
-                          {t("notifications.events.onRecovery")}
-                        </Text>
-                      </Flex>
-                      <Box>
-                        <Text size="2" weight="medium" mb="2">
-                          {t("notifications.specificSettings.channels")}
-                        </Text>
-                        <ChannelSelector
-                          channels={channels}
-                          selectedChannelIds={specificSettings.channels}
-                          onChange={(channelIds) =>
-                            handleSpecificMonitorSettingChange(
-                              monitorId,
-                              "channels",
-                              channelIds
-                            )
-                          }
-                        />
-                      </Box>
-                    </Flex>
-                  </Box>
-                )}
-              </Flex>
-            </Card>
+            <fieldset key={key} disabled={saving}
+              className="grid min-w-0 gap-4 rounded-2xl border bg-background/35 p-4 sm:p-5">
+              <label className="flex items-center justify-between gap-3 text-sm font-semibold">
+                <span className="flex items-center gap-2"><Icon size={17} className="text-primary" />{title}</span>
+                <Switch checked={value.enabled}
+                  onCheckedChange={enabled => setSettings({ ...settings, [key]: { ...value, enabled } })} />
+              </label>
+              {value.enabled && (
+                <NotificationFields value={value} channels={channels}
+                  onChange={rules => setSettings({ ...settings, [key]: rules })}>
+                  {key === "agents" && renewal && (
+                    <div className="grid min-w-0 gap-4 border-t pt-4">
+                      <label className="flex items-center justify-between gap-3">
+                        {t("renewal.remind")}
+                        <Switch checked={renewal.enabled}
+                          onCheckedChange={enabled => setRenewalDraft({ ...renewal, enabled })} />
+                      </label>
+                      {renewal.enabled && <ReminderScheduleFields value={renewal}
+                        onChange={schedule => setRenewalDraft({ ...renewal, ...schedule })} />}
+                    </div>
+                  )}
+                </NotificationFields>
+              )}
+            </fieldset>
           );
         })}
-      </Flex>
+      </form>
     );
   };
 
-  // 渲染特定客户端设置Tab
-  const renderSpecificAgentsTab = () => {
-    if (!settings) return <Flex justify="center" py="4"><LoadingSpinner /></Flex>;
-    if (agentsLoading) return <Flex justify="center" py="4"><LoadingSpinner /></Flex>;
-
-    if (agents.length === 0) {
-      return <Text color="gray">{t("agents.noAgents")}</Text>;
-    }
-
-    return (
-      <Flex direction="column" gap="2">
-        <Text size="2" color="gray" mb="3">
-          {t("notifications.specificAgents.description")}
-        </Text>
-
-        {agents.map((agent) => {
-          const agentId = agent.id.toString();
-          const specificSettings = settings.specificAgents[agentId] || {
-            enabled: false,
-            onOffline: false,
-            onRecovery: false,
-            onCpuThreshold: false,
-            cpuThreshold: 90,
-            onMemoryThreshold: false,
-            memoryThreshold: 85,
-            onDiskThreshold: false,
-            diskThreshold: 90,
-            channels: [],
-          };
-
-          return (
-            <Card key={agentId} className="px-4">
-              <Flex direction="column" gap="3">
-                <Flex justify="between" align="center" gap="3">
-                  <Box>
-                    <Text weight="medium">{agent.name}</Text>
-                    <Text as="p" size="1" color="gray">
-                      {(() => {
-                        try {
-                          const ipArray = JSON.parse(
-                            String(agent.ip_addresses || "[]")
-                          );
-                          return Array.isArray(ipArray) && ipArray.length > 0
-                            ? ipArray.join(", ")
-                            : String(agent.ip_addresses || "");
-                        } catch (e) {
-                          return String(agent.ip_addresses || "");
-                        }
-                      })()}
-                    </Text>
-                  </Box>
-                  <Switch
-                    checked={specificSettings.enabled}
-                    onCheckedChange={(checked) =>
-                      handleSpecificAgentSettingChange(
-                        agentId,
-                        "enabled",
-                        checked
-                      )
-                    }
-                  />
-                </Flex>
-                {specificSettings.enabled && (
-                  <Box pl="4">
-                    <Flex direction="column" gap="3">
-                      <Flex align="center" gap="2">
-                        <Switch
-                          checked={specificSettings.onOffline}
-                          onCheckedChange={(checked) =>
-                            handleSpecificAgentSettingChange(
-                              agentId,
-                              "onOffline",
-                              checked
-                            )
-                          }
-                        />
-                        <Text size="2">
-                          {t("notifications.events.onOffline")}
-                        </Text>
-                      </Flex>
-                      <Flex align="center" gap="2">
-                        <Switch
-                          checked={specificSettings.onRecovery}
-                          onCheckedChange={(checked) =>
-                            handleSpecificAgentSettingChange(
-                              agentId,
-                              "onRecovery",
-                              checked
-                            )
-                          }
-                        />
-                        <Text size="2">
-                          {t("notifications.events.onRecoveryAgent")}
-                        </Text>
-                      </Flex>
-                      <Flex align="center" gap="2">
-                        <Switch
-                          checked={specificSettings.onCpuThreshold}
-                          onCheckedChange={(checked) =>
-                            handleSpecificAgentSettingChange(
-                              agentId,
-                              "onCpuThreshold",
-                              checked
-                            )
-                          }
-                        />
-                        <Text size="2">
-                          {t("notifications.events.onCpuThreshold")}
-                        </Text>
-                      </Flex>
-                      {specificSettings.onCpuThreshold && (
-                        <Flex pl="6" align="center" gap="2">
-                          <Text size="2">
-                            {t("notifications.threshold.label")}
-                          </Text>
-                          <TextField.Input
-                            size="1"
-                            type="number"
-                            min="0"
-                            max="100"
-                            value={specificSettings.cpuThreshold.toString()}
-                            onChange={(e) =>
-                              handleSpecificAgentSettingChange(
-                                agentId,
-                                "cpuThreshold",
-                                Number(e.target.value)
-                              )
-                            }
-                          />
-                          <Text size="2">
-                            {t("notifications.threshold.percent")}
-                          </Text>
-                        </Flex>
-                      )}
-                      <Flex align="center" gap="2">
-                        <Switch
-                          checked={specificSettings.onMemoryThreshold}
-                          onCheckedChange={(checked) =>
-                            handleSpecificAgentSettingChange(
-                              agentId,
-                              "onMemoryThreshold",
-                              checked
-                            )
-                          }
-                        />
-                        <Text size="2">
-                          {t("notifications.events.onMemoryThreshold")}
-                        </Text>
-                      </Flex>
-                      {specificSettings.onMemoryThreshold && (
-                        <Flex pl="6" align="center" gap="2">
-                          <Text size="2">
-                            {t("notifications.threshold.label")}
-                          </Text>
-                          <TextField.Input
-                            size="1"
-                            type="number"
-                            min="0"
-                            max="100"
-                            value={specificSettings.memoryThreshold.toString()}
-                            onChange={(e) =>
-                              handleSpecificAgentSettingChange(
-                                agentId,
-                                "memoryThreshold",
-                                Number(e.target.value)
-                              )
-                            }
-                          />
-                          <Text size="2">
-                            {t("notifications.threshold.percent")}
-                          </Text>
-                        </Flex>
-                      )}
-                      <Flex align="center" gap="2">
-                        <Switch
-                          checked={specificSettings.onDiskThreshold}
-                          onCheckedChange={(checked) =>
-                            handleSpecificAgentSettingChange(
-                              agentId,
-                              "onDiskThreshold",
-                              checked
-                            )
-                          }
-                        />
-                        <Text size="2">
-                          {t("notifications.events.onDiskThreshold")}
-                        </Text>
-                      </Flex>
-                      {specificSettings.onDiskThreshold && (
-                        <Flex pl="6" align="center" gap="2">
-                          <Text size="2">
-                            {t("notifications.threshold.label")}
-                          </Text>
-                          <TextField.Input
-                            size="1"
-                            type="number"
-                            min="0"
-                            max="100"
-                            value={specificSettings.diskThreshold.toString()}
-                            onChange={(e) =>
-                              handleSpecificAgentSettingChange(
-                                agentId,
-                                "diskThreshold",
-                                Number(e.target.value)
-                              )
-                            }
-                          />
-                          <Text size="2">
-                            {t("notifications.threshold.percent")}
-                          </Text>
-                        </Flex>
-                      )}
-                      <Box>
-                        <Text size="2" weight="medium" mb="2">
-                          {t("notifications.specificSettings.channels")}
-                        </Text>
-                        <ChannelSelector
-                          channels={channels}
-                          selectedChannelIds={specificSettings.channels}
-                          onChange={(channelIds) =>
-                            handleSpecificAgentSettingChange(
-                              agentId,
-                              "channels",
-                              channelIds
-                            )
-                          }
-                        />
-                      </Box>
-                    </Flex>
-                  </Box>
-                )}
-              </Flex>
-            </Card>
-          );
-        })}
-      </Flex>
-    );
-  };
-
-  // 渲染渠道对话框
   const renderChannelDialog = () => {
     const isOpen = isAddChannelOpen || isEditChannelOpen;
     const title = isEditChannelOpen
@@ -1703,7 +1028,7 @@ const NotificationsConfig = () => {
               </Heading>
             </Flex>
             {tab !== "templates" && tab !== "channels" && (
-              <Button className="ml-auto" onClick={handleSave} disabled={saving || loading}>
+              <Button className="ml-auto" type="submit" form="global-notifications" disabled={saving || loading}>
                 {saving ? t("common.savingChanges") : t("common.save")}
               </Button>
             )}
@@ -1728,12 +1053,6 @@ const NotificationsConfig = () => {
                 <TabsTrigger value="templates">
                   {t("notifications.tabs.templates")}
                 </TabsTrigger>
-                <TabsTrigger value="specificMonitors">
-                  {t("notifications.tabs.specificMonitors")}
-                </TabsTrigger>
-                <TabsTrigger value="specificAgents">
-                  {t("notifications.tabs.specificAgents")}
-                </TabsTrigger>
               </TabsList>
               <Box pt="2" px="2">
                 <TabsContent value="global">
@@ -1744,12 +1063,6 @@ const NotificationsConfig = () => {
                 </TabsContent>
                 <TabsContent value="templates">
                   {renderTemplatesTab()}
-                </TabsContent>
-                <TabsContent value="specificMonitors">
-                  {renderSpecificMonitorsTab()}
-                </TabsContent>
-                <TabsContent value="specificAgents">
-                  {renderSpecificAgentsTab()}
                 </TabsContent>
               </Box>
             </Tabs>

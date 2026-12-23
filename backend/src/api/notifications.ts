@@ -1,7 +1,8 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { AppEnv } from "../models/db";
-import { getRenewalRules, saveRenewalRules } from "../repositories/renewal";
+import { getRenewalRules, renewalStatement } from "../repositories/renewal";
+import { itemNotifications, saveGlobalRules } from "../repositories/alertRules";
 import { rulesSchema } from "../models/renewal";
 import * as NotificationService from "../services/NotificationService";
 
@@ -14,10 +15,27 @@ notifications.get("/renewals", async c => {
 
 notifications.put("/renewals", async c => {
   const parsed = rulesSchema.safeParse(await c.req.json().catch(() => null));
-  if (!parsed.success || !await saveRenewalRules(c.get("jwtPayload").id, parsed.data)) {
+  if (!parsed.success) {
     return c.json({ success: false, message: "到期提醒设置无效" }, 400);
   }
+  await renewalStatement(c.get("jwtPayload").id, parsed.data);
   return c.json({ success: true });
+});
+
+notifications.get("/settings/:type/:id", async c => {
+  const type = c.req.param("type");
+  const id = Number(c.req.param("id"));
+  if ((type !== "agent" && type !== "monitor") || !Number.isSafeInteger(id) || id <= 0) {
+    return c.json({ success: false }, 400);
+  }
+  const data = await itemNotifications(c.get("jwtPayload").id, type, id);
+  if (!data) return c.json({ success: false }, 404);
+  return c.json(data);
+});
+
+notifications.put("/settings", async c => {
+  const saved = await saveGlobalRules(c.get("jwtPayload").id, await c.req.json().catch(() => null));
+  return c.json({ success: saved }, saved ? 200 : 400);
 });
 
 // 获取通知配置

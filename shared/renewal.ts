@@ -7,8 +7,6 @@ export interface ReminderSchedule {
 
 export interface RenewalRules extends ReminderSchedule {
   enabled: boolean;
-  inheritChannels?: boolean;
-  channels: number[];
   template: string;
   language: "zh" | "en";
 }

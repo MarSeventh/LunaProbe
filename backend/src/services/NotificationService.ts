@@ -770,146 +770,20 @@ export async function shouldSendNotification(
   prevStatus: string,
   currentStatus: string
 ): Promise<{ shouldSend: boolean; channels: number[] }> {
-  // 初始化变量
-  let shouldSend = false;
-  let channels: number[] = [];
+  const row = await repositories.effectiveSettings(userId, type, id);
+  if (!row) return { shouldSend: false, channels: [] };
 
-  console.log(
-    `[通知触发检查] 开始检查是否应该发送${type}通知，ID=${id}，状态从${prevStatus}变为${currentStatus}`
-  );
-
-  if (!id) {
-    console.error("无效的ID");
-    return { shouldSend: false, channels: [] };
-  }
-
-  // 获取此对象的特定设置
-  const specificSettings = await repositories.getSpecificSettings(userId, type, id);
-
-  console.log(
-    `[通知触发检查] 获取到特定设置数量: ${
-      specificSettings ? specificSettings.length : 0
-    }`
-  );
-
-  let targetSettings = specificSettings.filter(
-    (setting: models.NotificationSettings) => setting.enabled
-  );
-  // 如果没有特定设置，使用全局设置
-  if (targetSettings.length === 0) {
-    const globalSettings = await repositories.getGlobalSettings(userId);
-    console.log(
-      `[通知触发检查] 获取全局设置，是否存在监控设置: ${!!globalSettings.monitorSettings}，是否存在代理设置: ${!!globalSettings.agentSettings}`
-    );
-
-    if (type === "monitor" && globalSettings.monitorSettings) {
-      console.log("[通知触发检查] 使用全局监控设置");
-      targetSettings = [globalSettings.monitorSettings];
-    } else if (type === "agent" && globalSettings.agentSettings) {
-      console.log("[通知触发检查] 使用全局代理设置");
-      targetSettings = [globalSettings.agentSettings];
-    }
-  }
-
-  // 如果没有设置，不发送通知
-  if (!targetSettings) {
-    console.log(`[通知触发检查] 没有找到${type}的通知设置，跳过通知`);
-    return { shouldSend: false, channels: [] };
-  }
-
-  // 检查是否有启用的设置
-  const enabledSettings = targetSettings.filter(
-    (setting: models.NotificationSettings) => setting.enabled
-  );
-  if (enabledSettings.length === 0) {
-    console.log(`[通知触发检查] ${type}的所有通知设置均已禁用，跳过通知`);
-    return { shouldSend: false, channels: [] };
-  }
-
-  // 解析所有启用设置的渠道列表
-  try {
-    // 从所有启用的设置中收集渠道
-    for (const setting of enabledSettings) {
-      const settingChannels = JSON.parse(setting.channels || "[]");
-      channels = [...channels, ...settingChannels];
-    }
-    // 去重
-    channels = [...new Set(channels)];
-    console.log(
-      `[通知触发检查] 解析通知渠道列表成功，包含${channels.length}个渠道:`,
-      channels
-    );
-  } catch (e) {
-    console.error("[通知触发检查] 解析通知渠道列表失败:", e);
-  }
-
-  if (channels.length === 0) {
-    console.log("[通知触发检查] 没有配置通知渠道，跳过通知");
-    return { shouldSend: false, channels: [] };
-  }
-
-  // 根据类型和状态变化判断是否应该发送通知
-  if (type === "monitor") {
-    // 检查所有启用的设置
-    for (const setting of enabledSettings) {
-      // 从正常到故障的变化，且配置了on_down
-      if (
-        prevStatus !== "down" &&
-        currentStatus === "down" &&
-        setting.on_down
-      ) {
-        console.log("[通知触发检查] 监控状态从正常变为故障，满足发送通知条件");
-        shouldSend = true;
-        break;
-      }
-      // 从故障到正常的变化，且配置了on_recovery
-      else if (
-        prevStatus === "down" &&
-        currentStatus === "up" &&
-        setting.on_recovery
-      ) {
-        console.log("[通知触发检查] 监控状态从故障恢复正常，满足发送通知条件");
-        shouldSend = true;
-        break;
-      }
-    }
-
-    if (!shouldSend) {
-      console.log("[通知触发检查] 监控状态变化不满足任何设置的发送条件");
-    }
-  }
-  if (type === "agent") {
-    // 检查所有启用的设置
-    for (const setting of enabledSettings) {
-      // 从在线到离线的变化，且配置了on_offline
-      if (
-        prevStatus !== "offline" &&
-        currentStatus === "offline" &&
-        setting.on_offline
-      ) {
-        console.log("[通知触发检查] 代理状态从在线变为离线，满足发送通知条件");
-        shouldSend = true;
-        break;
-      }
-      // 从离线到在线的变化，且配置了on_recovery
-      else if (
-        prevStatus === "offline" &&
-        currentStatus === "online" &&
-        setting.on_recovery
-      ) {
-        console.log("[通知触发检查] 代理状态从离线恢复在线，满足发送通知条件");
-        shouldSend = true;
-        break;
-      }
-    }
-
-    if (!shouldSend) {
-      console.log("[通知触发检查] 代理状态变化不满足任何设置的发送条件");
-    }
-    // 其他代理相关的阈值通知逻辑...
-  }
-
-  return { shouldSend, channels };
+  const rules = type === "monitor" ? models.monitorRules(row) : models.agentRules(row);
+  const failed = "onDown" in rules
+    ? currentStatus === "down" && prevStatus !== "down" && rules.onDown
+    : currentStatus === "offline" && prevStatus !== "offline" && rules.onOffline;
+  const recovered = type === "monitor"
+    ? prevStatus === "down" && currentStatus === "up"
+    : prevStatus === "offline" && currentStatus === "online";
+  return {
+    shouldSend: rules.channels.length > 0 && (failed || (recovered && rules.onRecovery)),
+    channels: rules.channels,
+  };
 }
 
 /**

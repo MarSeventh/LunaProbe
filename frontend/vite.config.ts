@@ -11,11 +11,15 @@ export default defineConfig({
     tailwindcss(),
     // 添加 PWA 插件配置
     VitePWA({
-      registerType: 'autoUpdate', // 自动更新 Service Worker
-      injectRegister: 'auto', // 自动注入注册 Service Worker 的代码
+      registerType: 'autoUpdate',
+      injectRegister: false,
       workbox: {
-        // 国旗 SVG 按需加载，站点图标由 includeAssets 预缓存。
-        globPatterns: ['**/*.{js,css,html,ico,png,webmanifest}']
+        skipWaiting: true,
+        clientsClaim: true,
+        importScripts: ["/sw-upgrade.js"],
+        // 入口始终从当前部署读取，只有带内容指纹的资源和图标进入预缓存。
+        navigateFallback: undefined,
+        globPatterns: ['assets/**/*.{js,css}', '*.{ico,png,webmanifest}'],
       },
       // 包含在 public 目录中的其他需要缓存的资源
       includeAssets: ['logo.svg', 'favicon.svg', 'apple-touch-icon.png'],
