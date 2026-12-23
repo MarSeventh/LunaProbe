@@ -7,31 +7,33 @@ import AppTheme from "@/components/AppTheme";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { isPreloadError } from "../update";
 
+const retryKey = "luna:preload-retry";
+
 export default function PageError() {
   const error = useRouteError();
   const { t } = useTranslation();
   const failedImport = isPreloadError(error);
-  const [retrying, setRetrying] = useState(false);
+  const [retrying, setRetrying] = useState(() => {
+    if (!failedImport || !navigator.onLine) return false;
+    try {
+      return Date.now() - Number(sessionStorage.getItem(retryKey)) >= 60_000;
+    } catch {
+      return false;
+    }
+  });
 
   useEffect(() => {
-    if (!failedImport || !navigator.onLine) return;
-    const key = "luna:preload-retry";
-    try {
-      if (Date.now() - Number(sessionStorage.getItem(key)) < 60_000) return;
-    } catch {
-      return;
-    }
-    setRetrying(true);
+    if (!retrying) return;
     const timer = window.setTimeout(() => {
       try {
-        sessionStorage.setItem(key, String(Date.now()));
+        sessionStorage.setItem(retryKey, String(Date.now()));
         location.reload();
       } catch {
         setRetrying(false);
       }
     }, 800);
     return () => window.clearTimeout(timer);
-  }, [failedImport]);
+  }, [retrying]);
 
   return (
     <AppTheme>
