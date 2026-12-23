@@ -2,9 +2,9 @@
 
 <h1><img src="./docs/images/lunaprobe.svg" width="100%" alt="LunaProbe"></h1>
 
-**一屏掌握全球主机资源与网站可用性。**
+**一屏纵览全球资源，全面掌握服务动态。**
 
-**LunaProbe · 月探** 是一款基于 Cloudflare 的轻量级自托管面板，集网站、API 和主机监控于一体。
+**LunaProbe · 月探** 是一款基于 Cloudflare 的轻量级自托管监控平台，集网站监控、主机管理、服务订阅与智能告警于一体。
 
 [![Agent release](https://img.shields.io/github/v/release/MarSeventh/LunaProbe?label=Agent&color=008f82)](https://github.com/MarSeventh/LunaProbe/releases/latest)
 [![Deploy to Cloudflare](https://github.com/MarSeventh/LunaProbe/actions/workflows/deploy.yml/badge.svg?branch=main)](https://github.com/MarSeventh/LunaProbe/actions/workflows/deploy.yml)
@@ -18,11 +18,12 @@
 
 ## 功能特色
 
-**全局概览** 汇集全球主机分布、网站与主机的运行状态，以及最近的故障与恢复记录。
-
-- **网站监控**：按目录管理网站和 API，跟踪可用率与响应时间，支持自定义请求和状态码检查。
-- **主机监控**：分组对比 CPU、内存、磁盘和网络用量，支持自动定位和浏览器 SSH 远程排查。
-- **异常告警**：通过 Telegram、飞书、企业微信或邮件接收网站故障、主机离线、资源超限及恢复通知。
+- **全局概览**：通过交互式地球与状态热力图，直观掌握全球资源分布和服务运行趋势。
+- **网站监控**：持续追踪网站与 API 的可用率和响应时间，支持自定义请求与多种检测规则。
+- **主机监控**：实时掌握主机资源占用与网络流量，支持自动定位、到期管理和浏览器 SSH。
+- **订阅管理**：集中管理各类服务订阅，追踪续费周期、历史支出与多币种费用，支持个性化到期提醒。
+- **异常告警**：通过 Telegram、飞书、企业微信和邮件及时接收故障、资源超限及恢复通知。
+- **公开状态页**：自定义展示服务运行状态与历史可用率，向用户分享实时监控信息。
 
 ## 界面预览
 

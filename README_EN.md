@@ -2,9 +2,9 @@
 
 <h1><img src="./docs/images/lunaprobe.svg" width="100%" alt="LunaProbe"></h1>
 
-**Server resources and website uptime across the globe, at a glance.**
+**One dashboard for your global infrastructure and service health.**
 
-**LunaProbe** is a lightweight monitoring dashboard you host on Cloudflare. It brings websites, APIs and servers into one view.
+**LunaProbe** is a lightweight, self-hosted monitoring platform built on Cloudflare. It brings together website monitoring, server and subscription management, and smart alerts.
 
 [![Agent release](https://img.shields.io/github/v/release/MarSeventh/LunaProbe?label=Agent&color=008f82)](https://github.com/MarSeventh/LunaProbe/releases/latest)
 [![Deploy to Cloudflare](https://github.com/MarSeventh/LunaProbe/actions/workflows/deploy.yml/badge.svg?branch=main)](https://github.com/MarSeventh/LunaProbe/actions/workflows/deploy.yml)
@@ -18,11 +18,12 @@
 
 ## Features
 
-The **global overview** brings together server locations, website and host health, and recent outages and recoveries.
-
-- **Website monitoring**: Organize sites and APIs into folders, track uptime and response times, and customize requests and expected status codes.
-- **Host monitoring**: Compare CPU, memory, disk and network usage across groups. Locate hosts automatically and troubleshoot with browser-based SSH.
-- **Alerts**: Receive notifications for site outages, offline hosts, resource threshold breaches and recoveries via Telegram, Feishu, WeCom or email.
+- **Global overview**: Explore server locations on an interactive globe and spot service health trends with status heatmaps.
+- **Website monitoring**: Track uptime and response times for websites and APIs with customizable requests and check rules.
+- **Host monitoring**: Monitor resource usage and network traffic in real time, detect server locations automatically, track renewals, and connect via browser-based SSH.
+- **Subscription management**: Manage subscriptions in one place, track renewal cycles and spending across currencies, and customize reminders for each service.
+- **Alerts**: Get notified of outages, resource threshold breaches, and recoveries via Telegram, Feishu, WeCom, or email.
+- **Public status page**: Choose which services to display and share their current status and uptime history with your users.
 
 ## Screenshots
 
