@@ -703,8 +703,6 @@ const zhCN = {
     "notifications.channels.edit": "编辑通知渠道",
     "notifications.channels.delete": "删除通知渠道",
     "notifications.channels.noChannels": "暂无通知渠道配置，请添加一个通知渠道",
-    "notifications.channels.tabDescription":
-      "配置和管理系统的通知渠道，您可以添加多种类型的通知方式。",
     "notifications.channels.type.resend": "Resend邮件",
     "notifications.channels.type.slack": "Slack",
     "notifications.channels.type.telegram": "Telegram",

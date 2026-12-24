@@ -716,7 +716,6 @@ const enUS = {
     "notifications.channels.edit": "Edit Notification Channel",
     "notifications.channels.delete": "Delete Notification Channel",
     "notifications.channels.noChannels": "No notification channels configured, please add a notification channel",
-    "notifications.channels.tabDescription": "Configure and manage system notification channels, you can add multiple types of notification methods.",
     "notifications.channels.type.resend": "Resend Email",
     "notifications.channels.type.slack": "Slack",
     "notifications.channels.type.telegram": "Telegram",

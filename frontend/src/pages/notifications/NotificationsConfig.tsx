@@ -504,10 +504,6 @@ const NotificationsConfig = () => {
 
     return (
       <Flex direction="column" gap="2">
-        <Text className="text-sm text-muted-foreground">
-          {t("notifications.channels.tabDescription")}
-        </Text>
-
         <Box p="2">
           <Flex justify="between" align="center" wrap="wrap" gap="2" mb="2">
             <Text className="text-lg">{t("notifications.channels.title")}</Text>
