@@ -11,20 +11,42 @@ export function isPreloadError(error: unknown) {
   return error != null && error === preloadError;
 }
 
-if (import.meta.env.PROD && "serviceWorker" in navigator) {
-  const worker = navigator.serviceWorker;
-  let controlled = !!worker.controller;
-  worker.addEventListener("controllerchange", async () => {
-    if (!controlled) {
-      controlled = true;
+// 只注销月探旧版在根路径注册的 Worker，保留其他应用的缓存和登录数据。
+async function retireLegacyWorker() {
+  if (!("serviceWorker" in navigator)) return;
+  const registration = await navigator.serviceWorker.getRegistration("/");
+  const worker = registration?.active ?? registration?.waiting ?? registration?.installing;
+  if (!registration || worker?.scriptURL !== location.origin + "/sw.js") return;
+  const removed = await registration.unregister();
+  if (!removed || !("caches" in window)) return;
+  const names = await caches.keys();
+  const legacy = names.filter(name =>
+    name.startsWith("workbox-precache-") && name.endsWith("-" + registration.scope)
+  );
+  await Promise.all(legacy.map(name => caches.delete(name)));
+}
+
+if (import.meta.env.PROD) {
+  void retireLegacyWorker().catch(() => { /* 浏览器可能禁止访问站点存储。 */ });
+
+  // 直接核对首页的入口文件，避免为版本检查下载整套静态资源。
+  const entry = document.querySelector<HTMLScriptElement>('script[type="module"][src]');
+  let lastCheck = Date.now();
+  let updateFound = false;
+  async function checkForUpdate() {
+    if (!entry || updateFound || document.hidden || !navigator.onLine || Date.now() - lastCheck < 60_000) return;
+    lastCheck = Date.now();
+    try {
+      const response = await fetch("/", { cache: "no-store" });
+      if (!response.ok) return;
+      const html = await response.text();
+      const latest = html.match(/<script\b[^>]*\bsrc="(\/assets\/index-[\w-]+\.js)"/)?.[1];
+      if (!latest || latest === new URL(entry.src).pathname) return;
+    } catch {
       return;
     }
-    // 导航可能已先从网络拿到新入口，随后才安装对应的 SW，不重复提示或刷新。
-    const entry = document.querySelector<HTMLScriptElement>('script[type="module"][src]');
-    if (entry) {
-      const response = await fetch("/", { cache: "no-store" }).catch(() => null);
-      if (!response?.ok || (await response.text()).includes(new URL(entry.src).pathname)) return;
-    }
+
+    updateFound = true;
     // 仅自动刷新只读视图，保留正在编辑的内容和 SSH 会话。
     if (/^\/(dashboard|status\/public\/\d+)?\/?$/.test(location.pathname)
         && !document.querySelector('[role="dialog"]')) {
@@ -35,21 +57,8 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
         action: { label: i18n.t("app.reload"), onClick: () => location.reload() },
       });
     }
-  });
+  }
 
-  window.addEventListener("load", async () => {
-    try {
-      const registration = await worker.register("/sw.js", { updateViaCache: "none" });
-      let lastCheck = Date.now();
-      const check = () => {
-        if (document.hidden || !navigator.onLine || Date.now() - lastCheck < 60_000) return;
-        lastCheck = Date.now();
-        registration.update().catch(() => { /* 网络恢复后重试 */ });
-      };
-      document.addEventListener("visibilitychange", check);
-      window.setInterval(check, 15 * 60_000);
-    } catch (error) {
-      console.warn("Service worker registration failed", error);
-    }
-  });
+  document.addEventListener("visibilitychange", checkForUpdate);
+  window.setInterval(checkForUpdate, 15 * 60_000);
 }

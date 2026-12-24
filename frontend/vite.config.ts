@@ -2,59 +2,10 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
 import tailwindcss from "@tailwindcss/vite";
-import { VitePWA } from 'vite-plugin-pwa'; // 导入 PWA 插件
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [
-    react(),
-    tailwindcss(),
-    // 添加 PWA 插件配置
-    VitePWA({
-      registerType: 'autoUpdate',
-      injectRegister: false,
-      workbox: {
-        skipWaiting: true,
-        clientsClaim: true,
-        importScripts: ["/sw-upgrade.js"],
-        // 入口始终从当前部署读取，只有带内容指纹的资源和图标进入预缓存。
-        navigateFallback: undefined,
-        globPatterns: ['assets/**/*.{js,css}', '*.{ico,png,webmanifest}'],
-      },
-      // 包含在 public 目录中的其他需要缓存的资源
-      includeAssets: ['logo.svg', 'favicon.svg', 'apple-touch-icon.png'],
-      // PWA 应用清单配置
-      manifest: {
-        name: 'LunaProbe · 月探',
-        short_name: 'LunaProbe',
-        lang: 'zh-CN',
-        description: '监控网站可用性与服务器资源，接收告警并分享服务状态。',
-        theme_color: '#060c13',
-        background_color: '#060c13',
-        display: 'standalone',
-        scope: '/',
-        start_url: '/',
-        icons: [
-          {
-            src: 'android-chrome-192x192.png',
-            sizes: '192x192',
-            type: 'image/png'
-          },
-          {
-            src: 'android-chrome-512x512.png',
-            sizes: '512x512',
-            type: 'image/png'
-          },
-          {
-            src: 'android-chrome-512x512.png',
-            sizes: '512x512',
-            type: 'image/png',
-            purpose: 'maskable' // 添加 'maskable' 图标, 优化 Android 上的显示效果
-          }
-        ]
-      }
-    })
-  ],
+  plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"), // __dirname 指向 vite.config.ts 文件所在的目录
@@ -64,6 +15,10 @@ export default defineConfig({
     rollupOptions: {
       external: [],
       output: {
+        // 旧版 Worker 在首次升级时仍会接管请求，样式使用独立路径避开旧预缓存。
+        assetFileNames: asset => asset.names.some(name => name.endsWith(".css"))
+          ? "assets/css/[name]-[hash][extname]"
+          : "assets/[name]-[hash][extname]",
         manualChunks: {
           // 将 lucide-react 图标单独打包
           'lucide-icons': ['lucide-react'],
