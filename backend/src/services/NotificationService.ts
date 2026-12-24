@@ -1,3 +1,4 @@
+import type { ChannelTest } from "../models/channelTest";
 import { defaultTemplates, renderAlert, type Tone } from "../../../shared/notificationTemplates";
 import { renderNotificationEmail } from "../../../shared/notificationEmail";
 import { formatSender } from "../../../shared/mailSender";
@@ -185,6 +186,36 @@ export async function getNotificationHistory(filter: {
   return await repositories.getNotificationHistory(filter);
 }
 
+// 试发复用正式发送器，但不需要保存渠道或加载告警规则。
+type DeliveryChannel = Pick<models.NotificationChannel, "name" | "type" | "config" | "enabled"> & {
+  id?: number;
+  testSignal?: AbortSignal;
+};
+
+function sendRequest(channel: DeliveryChannel, url: string, options: RequestInit) {
+  if (!channel.testSignal) return fetch(url, options);
+  // 未保存的 Webhook 只允许请求校验过的地址。
+  return fetch(url, { ...options, signal: channel.testSignal, redirect: "manual" });
+}
+
+export async function testNotificationChannel({ type, config }: ChannelTest, english: boolean) {
+  const name = {
+    telegram: "Telegram", resend: "Resend",
+    feishu: english ? "Feishu" : "飞书", wecom: english ? "WeCom" : "企业微信",
+  }[type];
+  const time = new Date().toLocaleString(english ? "en-US" : "zh-CN", { timeZone: "Asia/Shanghai" });
+  const subject = english ? "🔔 LunaProbe · Test notification" : "🔔 LunaProbe · 测试通知";
+  const content = english
+    ? `Channel: ${name}\nSent at: ${time} (UTC+8)`
+    : `通知渠道：${name}\n发送时间：${time}（UTC+8）`;
+  const testSignal = AbortSignal.timeout(10000);
+  const result = await sendNotificationByChannel({
+    type, name, config: JSON.stringify(config), enabled: true, testSignal,
+  }, subject, content);
+  if (result.success) return "sent";
+  return testSignal.aborted ? "timeout" : "failed";
+}
+
 // 通知渠道配置接口定义
 interface TelegramConfig {
   botToken: string;
@@ -214,13 +245,13 @@ interface WeComConfig {
 /**
  * 解析通知渠道配置
  */
-function parseChannelConfig<T>(channel: models.NotificationChannel): T {
+function parseChannelConfig<T>(channel: DeliveryChannel): T {
   // 解析错误可能包含原始密钥，日志仅保留渠道 ID。
   if (typeof channel.config === "string") {
     try {
       return JSON.parse(channel.config) as T;
     } catch {
-      console.error(`通知渠道 ${channel.id} 的配置格式无效`);
+      console.error(`通知渠道 ${channel.id ?? "test"} 的配置格式无效`);
       return {} as T;
     }
   }
@@ -233,14 +264,14 @@ function parseChannelConfig<T>(channel: models.NotificationChannel): T {
 // =================================================================
 
 async function sendResendNotification(
-  channel: models.NotificationChannel,
+  channel: DeliveryChannel,
   subject: string,
   content: string,
   tone: Tone = "info"
 ): Promise<{ success: boolean; error?: string }> {
   try {
     console.log(
-      `[Resend通知] 开始处理Resend通知发送，渠道ID=${channel.id}，名称=${channel.name}`
+      `[Resend通知] 开始处理Resend通知发送，渠道ID=${channel.id ?? "test"}，名称=${channel.name}`
     );
 
     // 解析渠道配置
@@ -280,7 +311,7 @@ async function sendResendNotification(
 
     // 发送API请求
     console.log(`[Resend通知] 开始发送API请求到 https://api.resend.com/emails`);
-    const response = await fetch("https://api.resend.com/emails", {
+    const response = await sendRequest(channel, "https://api.resend.com/emails", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -293,13 +324,11 @@ async function sendResendNotification(
 
     // 解析响应
     const responseData = await response.json();
-    console.log(`[Resend通知] 响应数据:`, responseData);
 
-    if (response.ok) {
-      console.log(`[Resend通知] 发送成功: ${JSON.stringify(responseData)}`);
+    if (response.ok && responseData.id) {
+      console.log("[Resend通知] 发送成功");
       return { success: true };
     } else {
-      console.error(`[Resend通知] 发送失败: ${JSON.stringify(responseData)}`);
       return {
         success: false,
         error:
@@ -307,7 +336,7 @@ async function sendResendNotification(
       };
     }
   } catch (error) {
-    console.error("[Resend通知] 发送Resend通知失败:", error);
+    if (!channel.testSignal) console.error("[Resend通知] 发送Resend通知失败:", error);
     return {
       success: false,
       error: error instanceof Error ? error.message : String(error),
@@ -319,7 +348,7 @@ async function sendResendNotification(
  * 发送Telegram通知
  */
 async function sendTelegramNotification(
-  channel: models.NotificationChannel,
+  channel: DeliveryChannel,
   subject: string,
   content: string
 ): Promise<{ success: boolean; error?: string }> {
@@ -344,7 +373,7 @@ async function sendTelegramNotification(
     };
 
     console.log("[Telegram通知] 开始发送POST请求...");
-    const response = await fetch(apiEndpoint, {
+    const response = await sendRequest(channel, apiEndpoint, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -354,18 +383,17 @@ async function sendTelegramNotification(
 
     const responseData = await response.json();
 
-    if (responseData.ok === true) {
+    if (response.ok && responseData.ok === true) {
       console.log("[Telegram通知] 发送成功:", responseData.result?.message_id);
       return { success: true };
     } else {
-      console.error("[Telegram通知] 发送失败:", responseData);
       return {
         success: false,
         error: responseData.description || "发送失败",
       };
     }
   } catch (error) {
-    console.error("发送Telegram通知失败:", error);
+    if (!channel.testSignal) console.error("发送Telegram通知失败:", error);
     return {
       success: false,
       error: error instanceof Error ? error.message : String(error),
@@ -385,7 +413,7 @@ async function sendTelegramNotification(
  */
 interface NotificationSender {
   (
-    channel: models.NotificationChannel,
+    channel: DeliveryChannel,
     subject: string,
     content: string,
     tone: Tone
@@ -420,17 +448,17 @@ function registerSender(type: string, sender: NotificationSender) {
  * "The point of interfaces is that you don't have to care."
  */
 export async function sendNotificationByChannel(
-  channel: models.NotificationChannel,
+  channel: DeliveryChannel,
   subject: string,
   content: string,
   tone: Tone = "info"
 ): Promise<{ success: boolean; error?: string }> {
   console.log(
-    `[渠道分发] 开始处理渠道ID=${channel.id}，名称=${channel.name}，类型=${channel.type}的通知`
+    `[渠道分发] 开始处理渠道ID=${channel.id ?? "test"}，名称=${channel.name}，类型=${channel.type}的通知`
   );
 
   if (!channel.enabled) {
-    console.log(`[渠道分发] 渠道ID=${channel.id}已禁用，跳过发送`);
+    console.log(`[渠道分发] 渠道ID=${channel.id ?? "test"}已禁用，跳过发送`);
     return { success: false, error: "通知渠道已禁用" };
   }
 
@@ -450,7 +478,7 @@ export async function sendNotificationByChannel(
  * 发送飞书通知
  */
 async function sendFeishuNotification(
-  channel: models.NotificationChannel,
+  channel: DeliveryChannel,
   subject: string,
   content: string,
   tone: Tone = "info"
@@ -486,7 +514,7 @@ async function sendFeishuNotification(
       },
     };
     
-    const response = await fetch(webhookUrl, {
+    const response = await sendRequest(channel, webhookUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -496,18 +524,17 @@ async function sendFeishuNotification(
 
     const responseData = await response.json();
 
-    if (responseData.StatusCode === 0 || responseData.code === 0) {
+    if (response.ok && (responseData.StatusCode === 0 || responseData.code === 0)) {
       console.log("[飞书通知] 发送成功");
       return { success: true };
     } else {
-      console.error("[飞书通知] 发送失败:", responseData);
       return {
         success: false,
         error: responseData.StatusMessage || responseData.msg || "发送失败",
       };
     }
   } catch (error) {
-    console.error("发送飞书通知异常:", error);
+    if (!channel.testSignal) console.error("发送飞书通知异常:", error);
     return {
       success: false,
       error: error instanceof Error ? error.message : String(error),
@@ -524,7 +551,7 @@ registerSender("feishu", sendFeishuNotification);
  * 发送企业微信通知
  */
 async function sendWeComNotification(
-  channel: models.NotificationChannel,
+  channel: DeliveryChannel,
   subject: string,
   content: string
 ): Promise<{ success: boolean; error?: string }> {
@@ -547,7 +574,7 @@ async function sendWeComNotification(
       },
     };
 
-    const response = await fetch(webhookUrl, {
+    const response = await sendRequest(channel, webhookUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -557,18 +584,17 @@ async function sendWeComNotification(
 
     const responseData = await response.json();
 
-    if (responseData.errcode === 0) {
+    if (response.ok && responseData.errcode === 0) {
       console.log("[企业微信通知] 发送成功");
       return { success: true };
     } else {
-      console.error("[企业微信通知] 发送失败:", responseData);
       return {
         success: false,
         error: `错误码: ${responseData.errcode}, 错误信息: ${responseData.errmsg}`,
       };
     }
   } catch (error) {
-    console.error("发送企业微信通知异常:", error);
+    if (!channel.testSignal) console.error("发送企业微信通知异常:", error);
     return {
       success: false,
       error: error instanceof Error ? error.message : String(error),

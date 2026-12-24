@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import type { ItemNotifications } from "../../../shared/notifications";
 import api from "./client";
 import type {
@@ -230,6 +231,28 @@ export async function saveNotificationSettings(settings: NotificationSettings) {
 export async function getItemNotifications(type: "monitor" | "agent", id: number) {
   const response = await api.get<ItemNotifications>("/api/notifications/settings/" + type + "/" + id);
   return response.data;
+}
+
+export type ChannelTestResult = "sent" | "invalid" | "expired" | "timeout" | "failed" | "network";
+
+export async function testNotificationChannel(
+  channel: Pick<NotificationChannel, "type" | "config">,
+  language: string
+): Promise<ChannelTestResult> {
+  try {
+    const response = await api.post<{ success: boolean }>("/api/notifications/channels/test", channel, {
+      params: { lang: language.startsWith("en") ? "en" : "zh" },
+      timeout: 15000,
+      validateStatus: () => true,
+    });
+    if (response.status === 400) return "invalid";
+    if (response.status === 401) return "expired";
+    if (response.status === 504) return "timeout";
+    return response.status === 200 && response.data?.success ? "sent" : "failed";
+  } catch (error) {
+    // 请求配置中包含密钥，不记录 Axios 错误对象。
+    return isAxiosError(error) && error.code === "ECONNABORTED" ? "timeout" : "network";
+  }
 }
 
 // 创建通知渠道

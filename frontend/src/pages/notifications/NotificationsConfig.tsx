@@ -35,10 +35,12 @@ import {
 import { PlusIcon } from "@radix-ui/react-icons";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
-import { CalendarSync, Globe, RotateCcw, Server } from "lucide-react";
+import { CalendarSync, CircleAlert, CircleCheck, Globe, LoaderCircle, RotateCcw, Send, Server } from "lucide-react";
 import {
   getNotificationConfig,
   saveNotificationSettings,
+  testNotificationChannel,
+  type ChannelTestResult,
   createNotificationChannel,
   updateNotificationChannel,
   deleteNotificationChannel,
@@ -61,6 +63,20 @@ const emptyChannel = {
   botToken: "", chatId: "", apiKey: "", from: "", fromName: "", to: "", webhookUrl: "",
 };
 const emptyChannelErrors = { ...emptyChannel, name: "" };
+
+// 切换渠道时，不把隐藏字段中的其他渠道密钥一起发送或保存。
+function channelConfig(type: string, fields: typeof emptyChannel): Record<string, string> {
+  if (type === "telegram") {
+    return { botToken: fields.botToken.trim(), chatId: fields.chatId.trim() };
+  }
+  if (type === "resend") {
+    return {
+      apiKey: fields.apiKey.trim(), from: fields.from.trim(),
+      fromName: fields.fromName.trim(), to: fields.to.trim(),
+    };
+  }
+  return { webhookUrl: fields.webhookUrl.trim() };
+}
 
 const NotificationsConfig = () => {
   // 状态管理
@@ -88,6 +104,12 @@ const NotificationsConfig = () => {
     enabled: true,
   });
   const [channelFormErrors, setChannelFormErrors] = useState(emptyChannelErrors);
+  const [channelTest, setChannelTest] = useState<{
+    form: typeof channelForm;
+    status: "sending" | ChannelTestResult;
+  } | null>(null);
+  const testStatus = channelTest?.form === channelForm ? channelTest.status : null;
+  const testing = testStatus === "sending";
 
   // 模板管理状态
   const [isTemplateDialogOpen, setIsTemplateDialogOpen] = useState(false);
@@ -104,7 +126,7 @@ const NotificationsConfig = () => {
 
   const contentTextAreaRef = useRef<HTMLTextAreaElement>(null);
 
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   const subjectRef = useRef<HTMLInputElement>(null);
   const [targetField, setTargetField] = useState<"subject" | "content">("content");
@@ -229,12 +251,12 @@ const NotificationsConfig = () => {
   };
 
   // 验证渠道表单
-  const validateChannelForm = (): boolean => {
+  const validateChannelForm = (requireName = true): boolean => {
     const errors = { ...emptyChannelErrors };
 
     let isValid = true;
 
-    if (!channelForm.name.trim()) {
+    if (requireName && !channelForm.name.trim()) {
       errors.name = t("notifications.channels.errors.nameRequired");
       isValid = false;
     }
@@ -286,9 +308,20 @@ const NotificationsConfig = () => {
     return isValid;
   };
 
+  const handleTestChannel = async () => {
+    if (testing || saving || !validateChannelForm(false)) return;
+    setChannelTest({ form: channelForm, status: "sending" });
+    const status = await testNotificationChannel({
+      type: channelForm.type,
+      config: channelConfig(channelForm.type, channelForm.config),
+    }, i18n.language);
+    // 弹窗可能已关闭，或用户已在测试另一个渠道。
+    setChannelTest(current => current?.form === channelForm ? { form: channelForm, status } : current);
+  };
+
   // 保存渠道
   const handleSaveChannel = async () => {
-    if (!validateChannelForm()) return;
+    if (testing || saving || !validateChannelForm()) return;
 
     setSaving(true);
     try {
@@ -296,7 +329,7 @@ const NotificationsConfig = () => {
         name: channelForm.name,
         type: channelForm.type,
         enabled: channelForm.enabled,
-        config: channelForm.config, // 直接传递对象
+        config: channelConfig(channelForm.type, channelForm.config),
       };
 
       if (isEditChannelOpen && selectedChannelId !== null) {
@@ -626,6 +659,9 @@ const NotificationsConfig = () => {
 
   const renderChannelDialog = () => {
     const isOpen = isAddChannelOpen || isEditChannelOpen;
+    const resultKey = testStatus === "invalid" || testStatus === "failed"
+      ? testStatus + "." + channelForm.type
+      : testStatus;
     const title = isEditChannelOpen
       ? t("notifications.channels.edit")
       : t("notifications.channels.add");
@@ -635,6 +671,7 @@ const NotificationsConfig = () => {
         open={isOpen}
         onOpenChange={(open) => {
           if (!open) {
+            setChannelTest(null);
             setIsAddChannelOpen(false);
             setIsEditChannelOpen(false);
           }
@@ -642,7 +679,7 @@ const NotificationsConfig = () => {
       >
         <DialogContent className="dialog-form">
           <DialogTitle>{title}</DialogTitle>
-          <div className="dialog-fields">
+          <fieldset className="dialog-fields" disabled={testing || saving}>
             <DialogDescription>
               {t("notifications.channels.dialogDescription")}
             </DialogDescription>
@@ -659,10 +696,12 @@ const NotificationsConfig = () => {
               </Text>
             )}
             <Select
+              disabled={testing || saving}
               value={channelForm.type}
-              onValueChange={(value) =>
-                setChannelForm({ ...channelForm, type: value })
-              }
+              onValueChange={value => {
+                setChannelFormErrors(emptyChannelErrors);
+                setChannelForm({ ...channelForm, type: value });
+              }}
             >
               <SelectTrigger aria-label={t("notifications.channels.type")}>
                 <SelectValue />
@@ -777,14 +816,29 @@ const NotificationsConfig = () => {
                   )}
                 </>
               )}
-          </div>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="ghost">{t("common.cancel")}</Button>
-            </DialogClose>
-            <Button onClick={handleSaveChannel} disabled={saving}>
-              {saving ? t("common.savingChanges") : t("common.save")}
+          </fieldset>
+          <DialogFooter className="items-center">
+            {testStatus && !testing && (
+              <div role="status" className={`flex w-full items-start gap-2 text-sm ${testStatus === "sent" ? "text-primary" : "text-destructive"}`}>
+                {testStatus === "sent"
+                  ? <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                  : <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />}
+                {t("notifications.channels.test." + resultKey)}
+              </div>
+            )}
+            <Button type="button" variant="outline" size="sm" className="mr-auto text-primary"
+              disabled={testing || saving} aria-busy={testing} onClick={handleTestChannel}>
+              {testing ? <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" /> : <Send aria-hidden="true" />}
+              {t(testing ? "notifications.channels.test.sending" : "notifications.channels.test.action")}
             </Button>
+            <div className="flex items-center gap-1 sm:gap-2">
+              <DialogClose asChild>
+                <Button variant="ghost" className="px-3 sm:px-4">{t("common.cancel")}</Button>
+              </DialogClose>
+              <Button onClick={handleSaveChannel} disabled={saving || testing}>
+                {saving ? t("common.savingChanges") : t("common.save")}
+              </Button>
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>

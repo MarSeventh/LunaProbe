@@ -2,6 +2,7 @@ import { formatSender } from "../../../shared/mailSender";
 import { Hono } from "hono";
 import { z } from "zod";
 import { AppEnv } from "../models/db";
+import { channelTestSchema } from "../models/channelTest";
 import { itemNotifications, saveGlobalRules } from "../repositories/alertRules";
 import * as NotificationService from "../services/NotificationService";
 
@@ -112,6 +113,17 @@ notifications.get("/channels/:id", async (c) => {
       500
     );
   }
+});
+
+notifications.post("/channels/test", async c => {
+  const draft = channelTestSchema.safeParse(await c.req.json().catch(() => null));
+  if (!draft.success) return c.json({ success: false }, 400);
+
+  const result = await NotificationService.testNotificationChannel(draft.data, c.req.query("lang") === "en");
+  // 不向浏览器透传包含凭据、收件人或 Webhook 地址的第三方响应。
+  if (result === "timeout") return c.json({ success: false }, 504);
+  if (result === "failed") return c.json({ success: false }, 502);
+  return c.json({ success: true });
 });
 
 // 创建通知渠道
