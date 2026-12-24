@@ -22,8 +22,8 @@ export interface Renewal {
 export const reminderTemplate = {
   name: "主机到期提醒",
   type: "renewal",
-  subject: "主机到期提醒",
-  content: "${name} · ${due} · ${remaining}\n${region} · ${provider} · ${price} / ${cycle} · ${auto}",
+  subject: "${event} · ${summary}",
+  content: "${name} · ${remaining}\n到期日期：${due}\n${context}\n${billing}\n续费方式：${auto}",
 };
 
 export const defaultReminder: ReminderRule = {

@@ -1,5 +1,6 @@
-import { reminderTemplate } from "../../../shared/renewal";
-import { subscriptionTemplate } from "../../../shared/subscriptions";
+import { defaultTemplates, renderAlert, type Tone } from "../../../shared/notificationTemplates";
+import { renderNotificationEmail } from "../../../shared/notificationEmail";
+import { formatSender } from "../../../shared/mailSender";
 import * as models from "../models";
 import * as repositories from "../repositories";
 
@@ -184,19 +185,6 @@ export async function getNotificationHistory(filter: {
   return await repositories.getNotificationHistory(filter);
 }
 
-// 从utils/notification.ts移植过来的通知发送逻辑
-// 变量替换函数 - 替换模板中的变量
-function replaceVariables(
-  text: string,
-  variables: Record<string, string>
-): string {
-  let result = text;
-  for (const [key, value] of Object.entries(variables)) {
-    result = result.replace(new RegExp(`\\$\\{${key}\\}`, "g"), value);
-  }
-  return result;
-}
-
 // 通知渠道配置接口定义
 interface TelegramConfig {
   botToken: string;
@@ -207,6 +195,7 @@ interface TelegramConfig {
 interface ResendConfig {
   apiKey: string;
   from: string;
+  fromName?: string;
   to: string;
 }
 
@@ -246,7 +235,8 @@ function parseChannelConfig<T>(channel: models.NotificationChannel): T {
 async function sendResendNotification(
   channel: models.NotificationChannel,
   subject: string,
-  content: string
+  content: string,
+  tone: Tone = "info"
 ): Promise<{ success: boolean; error?: string }> {
   try {
     console.log(
@@ -274,15 +264,17 @@ async function sendResendNotification(
 
     // 提取配置
     const apiKey = config.apiKey;
-    const from = config.from;
+    const from = formatSender(config);
+    if (!from) return { success: false, error: "发件人名称或邮箱格式无效" };
     const to = config.to.split(",").map((email) => email.trim());
 
     // 构建请求数据
     const requestData = {
-      from: from,
-      to: to,
-      subject: subject,
-      html: content.replace(/\n/g, "<br>"), // 将换行符转换为HTML换行
+      from,
+      to,
+      subject,
+      text: content,
+      html: renderNotificationEmail({ subject, content, tone }),
     };
 
 
@@ -340,10 +332,7 @@ async function sendTelegramNotification(
     const chatId = config.chatId;
 
     // 组合主题和内容
-    let message = `${subject}\n\n${content}`;
-
-    // 处理转义的换行符，确保它们会被正确显示为实际的换行
-    message = message.replace(/\\n/g, "\n");
+    const message = `${subject}\n\n${content}`;
 
     // 使用POST请求，避免URL中使用chat_id出现的问题
     const apiEndpoint = `https://api.telegram.org/bot${botToken}/sendMessage`;
@@ -398,7 +387,8 @@ interface NotificationSender {
   (
     channel: models.NotificationChannel,
     subject: string,
-    content: string
+    content: string,
+    tone: Tone
   ): Promise<{ success: boolean; error?: string }>;
 }
 
@@ -432,7 +422,8 @@ function registerSender(type: string, sender: NotificationSender) {
 export async function sendNotificationByChannel(
   channel: models.NotificationChannel,
   subject: string,
-  content: string
+  content: string,
+  tone: Tone = "info"
 ): Promise<{ success: boolean; error?: string }> {
   console.log(
     `[渠道分发] 开始处理渠道ID=${channel.id}，名称=${channel.name}，类型=${channel.type}的通知`
@@ -446,7 +437,7 @@ export async function sendNotificationByChannel(
   const sender = senderRegistry[channel.type];
   if (sender) {
     console.log(`[渠道分发] 找到类型为 ${channel.type} 的发送器，开始执行`);
-    return await sender(channel, subject, content);
+    return await sender(channel, subject, content, tone);
   } else {
     console.error(`[渠道分发] 不支持的通知渠道类型: ${channel.type}`);
     return { success: false, error: `不支持的通知渠道类型: ${channel.type}` };
@@ -461,7 +452,8 @@ export async function sendNotificationByChannel(
 async function sendFeishuNotification(
   channel: models.NotificationChannel,
   subject: string,
-  content: string
+  content: string,
+  tone: Tone = "info"
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const config = parseChannelConfig<FeishuConfig>(channel);
@@ -476,6 +468,7 @@ async function sendFeishuNotification(
       msg_type: "interactive",
       card: {
         header: {
+          template: { danger: "red", success: "green", warning: "orange", info: "blue" }[tone],
           title: {
             content: subject,
             tag: "plain_text",
@@ -634,8 +627,7 @@ export async function sendNotification(
     );
 
     // 替换变量
-    const subject = replaceVariables(defaultTemplate.subject, variables);
-    const content = replaceVariables(defaultTemplate.content, variables);
+    const { subject, content, tone } = renderAlert(defaultTemplate, variables);
 
     // 获取所有通知渠道
     console.log(`[发送通知] 开始获取${channelIds.length}个通知渠道的详细信息`);
@@ -676,7 +668,8 @@ export async function sendNotification(
           const sendResult = await sendNotificationByChannel(
             channel,
             subject,
-            content
+            content,
+            tone
           );
 
           console.log(
@@ -823,35 +816,11 @@ export async function deleteNotificationSettings(
 export async function createDefaultNotificationSettingsForUser(userId: number): Promise<void> {
   try {
     console.log(`为新用户 ${userId} 创建默认通知设置...`);
-    const now = new Date().toISOString();
-
-    // 创建默认通知模板
-    await repositories.createNotificationTemplate({
-      name: "Monitor监控模板",
-      type: "monitor",
-      subject: "【${status}】${name} 监控状态变更",
-      content:
-        "🔔 网站监控状态变更通知\n\n📊 服务: ${name}\n🔄 状态: ${status} (之前: ${previous_status})\n🕒 时间: ${time}\n\n🔗 地址: ${url}\n⏱️ 响应时间: ${response_time}\n📝 实际状态码: ${status_code}\n🎯 期望状态码: ${expected_status}\n\n❗ 错误信息: ${error}",
-      is_default: true, // 修复: 将 1 修改为 true
-      created_by: userId,
-    });
-
-    await repositories.createNotificationTemplate({
-      name: "Agent监控模板",
-      type: "agent",
-      subject: "【${status}】${name} 客户端状态变更",
-      content:
-        "🔔 客户端状态变更通知\n\n📊 主机: ${name}\n🔄 状态: ${status} (之前: ${previous_status})\n🕒 时间: ${time}\n\n🖥️ 主机信息:\n  主机名: ${hostname}\n  IP地址: ${ip_addresses}\n  操作系统: ${os}\n\n❗ 错误信息: ${error}",
-      is_default: true, // 修复: 将 1 修改为 true
-      created_by: userId,
-    });
-
-    await repositories.createNotificationTemplate({
-      ...reminderTemplate, is_default: true, created_by: userId,
-    });
-    await repositories.createNotificationTemplate({
-      ...subscriptionTemplate, is_default: true, created_by: userId,
-    });
+    for (const template of defaultTemplates) {
+      await repositories.createNotificationTemplate({
+        ...template, is_default: true, is_custom: false, created_by: userId,
+      });
+    }
 
     // 创建默认通知设置，用户自行选择接收渠道
     await repositories.createOrUpdateSettings({

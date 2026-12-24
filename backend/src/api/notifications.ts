@@ -1,3 +1,4 @@
+import { formatSender } from "../../../shared/mailSender";
 import { Hono } from "hono";
 import { z } from "zod";
 import { AppEnv } from "../models/db";
@@ -129,6 +130,10 @@ notifications.post("/channels", async (c) => {
 
     const validatedData = schema.parse(body);
 
+    if (validatedData.type === "resend" && !formatSender(validatedData.config)) {
+      return c.json({ success: false, message: "发件人名称或邮箱格式无效" }, 400);
+    }
+
     // 创建渠道
     const result = await NotificationService.createNotificationChannel({
       name: validatedData.name,
@@ -200,8 +205,12 @@ notifications.put("/channels/:id", async (c) => {
     });
 
     const validatedData = schema.parse(body);
-    if (validatedData.config) {
-        validatedData.config = JSON.stringify(validatedData.config)
+    if (validatedData.config !== undefined) {
+      const type = validatedData.type ?? (await NotificationService.getNotificationChannelById(id, userId))?.type;
+      if (type === "resend" && !formatSender(validatedData.config)) {
+        return c.json({ success: false, message: "发件人名称或邮箱格式无效" }, 400);
+      }
+      validatedData.config = JSON.stringify(validatedData.config);
     }
 
     // 更新渠道
@@ -364,6 +373,7 @@ notifications.post("/templates", async (c) => {
       type: z.string().min(1, "类型不能为空"),
       subject: z.string().min(1, "主题不能为空"),
       content: z.string().min(1, "内容不能为空"),
+      is_custom: z.boolean().default(true),
       is_default: z.boolean().optional(),
     });
 
@@ -375,6 +385,7 @@ notifications.post("/templates", async (c) => {
       type: validatedData.type,
       subject: validatedData.subject,
       content: validatedData.content,
+      is_custom: validatedData.is_custom,
       is_default:
         validatedData.is_default !== undefined
           ? validatedData.is_default
@@ -439,6 +450,7 @@ notifications.put("/templates/:id", async (c) => {
       type: z.string().min(1, "类型不能为空").optional(),
       subject: z.string().min(1, "主题不能为空").optional(),
       content: z.string().min(1, "内容不能为空").optional(),
+      is_custom: z.boolean().optional(),
       is_default: z.boolean().optional(),
     });
 

@@ -386,5 +386,10 @@ SELECT '订阅到期提醒', 'subscription', '订阅到期提醒',
   1, u.id, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
 FROM users u
 WHERE NOT EXISTS (SELECT 1 FROM notification_templates WHERE created_by = u.id AND type = 'subscription');`
+  },
+  {
+    name: "0016_notification_template_custom.sql",
+    sql: `-- 先保护所有已有文案，再由迁移器和旧备份恢复流程共用的回填逻辑识别内置模板。
+ALTER TABLE notification_templates ADD COLUMN is_custom INTEGER NOT NULL DEFAULT 1 CHECK (is_custom IN (0, 1));`
   }
 ];

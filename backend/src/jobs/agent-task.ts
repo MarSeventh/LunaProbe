@@ -72,6 +72,7 @@ export async function handleAgentStatusNotification(
       previous_status: previousStatus,
       time: new Date().toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" }),
       hostname,
+      last_seen: lastSeen,
       ip_addresses: ipAddresses,
       os,
       error: status === "offline" ? "客户端连接超时" : "无",
@@ -112,7 +113,7 @@ export async function handleAgentThresholdNotification(
     if (!exceeded.length) return;
 
     const details = exceeded.map(metric =>
-      `${metric.name}使用率 ${metric.value.toFixed(2)}% ≥ ${metric.threshold}%`
+      `${metric.name}使用率：${metric.value.toFixed(1)}%（阈值 ${metric.threshold}%）`
     ).join("\n");
     const variables = {
       name: agent.name,

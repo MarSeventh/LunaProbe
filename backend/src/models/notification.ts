@@ -22,6 +22,7 @@ export interface NotificationTemplate {
   subject: string;
   content: string;
   is_default: boolean;
+  is_custom: boolean;
   created_by: number;
   created_at: string;
   updated_at: string;

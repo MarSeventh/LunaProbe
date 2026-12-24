@@ -35,7 +35,9 @@ async function performSingleCheck(monitor: models.Monitor) {
     return {
       responseTime: Date.now() - start,
       statusCode: null,
-      error: error instanceof Error ? error.message : String(error),
+      error: controller.signal.aborted
+        ? `请求超时（${monitor.timeout || 30} 秒）`
+        : error instanceof Error ? error.message : String(error),
     };
   } finally {
     clearTimeout(timeout);

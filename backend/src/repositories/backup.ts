@@ -1,3 +1,4 @@
+import { migrateNotificationTemplates } from "../db/migrateNotificationTemplates";
 import { automaticLocation, manualLocation } from "../utils/location";
 import { renewalSchema, reminderSchema } from "../models/renewal";
 import { subscriptionSchema } from "../models/subscription";
@@ -101,6 +102,10 @@ function checkRows(rows: Row[], fields: string[]) {
 
 export async function validateSnapshot(db: D1Database, snapshot: Snapshot) {
   const columns = await readColumns(db);
+  // 旧快照按自己的列清单校验和插入。缺失的标记在还原事务内与 0016 同步回填。
+  if (snapshot.columns.notification_templates && !snapshot.columns.notification_templates.includes("is_custom")) {
+    columns.notification_templates = columns.notification_templates.filter(field => field !== "is_custom");
+  }
   const subscriptionTables = ["subscriptions", "subscription_payments", "subscription_deliveries"];
   if (subscriptionTables.every(name => !snapshot.data[name] && !snapshot.columns[name])) {
     for (const name of subscriptionTables) {
@@ -156,6 +161,10 @@ export async function validateSnapshot(db: D1Database, snapshot: Snapshot) {
   for (const name of core) {
     if (!snapshot.data[name]) throw new InvalidBackup("缺少数据表");
     checkRows(snapshot.data[name], columns[name]);
+  }
+  if (columns.notification_templates.includes("is_custom") &&
+      snapshot.data.notification_templates.some(row => row.is_custom !== 0 && row.is_custom !== 1)) {
+    throw new InvalidBackup("通知模板自定义标记无效");
   }
   for (const name of history) {
     const bounds = snapshot.history[name];
@@ -235,12 +244,15 @@ export async function restoreSnapshot(
     if (!rows.length) continue;
     commands.push(db.prepare(`${insert(name)} FROM json_each(?) AS item`).bind(JSON.stringify(rows)));
   }
+  if (!columns.notification_templates.includes("is_custom")) {
+    commands.push(...migrateNotificationTemplates(db));
+  }
   // 恢复旧版本数据会覆盖 0015 迁移创建的模板，为还原后的账号补齐订阅模板。
   if (beforeSubscriptions) {
     const { name, type, subject, content } = subscriptionTemplate;
     commands.push(db.prepare(`INSERT INTO notification_templates
-      (name, type, subject, content, is_default, created_by, created_at, updated_at)
-      SELECT ?, ?, ?, ?, 1, u.id, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP FROM users u
+      (name, type, subject, content, is_default, is_custom, created_by, created_at, updated_at)
+      SELECT ?, ?, ?, ?, 1, 0, u.id, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP FROM users u
       WHERE NOT EXISTS (SELECT 1 FROM notification_templates WHERE created_by = u.id AND type = ?)`)
       .bind(name, type, subject, content, type));
   }

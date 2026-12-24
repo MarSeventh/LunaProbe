@@ -35,7 +35,7 @@ import {
 import { PlusIcon } from "@radix-ui/react-icons";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
-import { CalendarSync, Globe, Server } from "lucide-react";
+import { CalendarSync, Globe, RotateCcw, Server } from "lucide-react";
 import {
   getNotificationConfig,
   saveNotificationSettings,
@@ -52,9 +52,15 @@ import type {
   NotificationTemplate as ApiNotificationTemplate,
 } from "../../types/notification";
 import SubscriptionNotificationFields from "@/components/SubscriptionNotificationFields";
-import { subscriptionTemplate } from "../../../../shared/subscriptions";
+import { parseSender } from "../../../../shared/mailSender";
 import NotificationFields from "@/components/NotificationFields";
-import { reminderTemplate } from "@/lib/renewal";
+import { defaultTemplates } from "../../../../shared/notificationTemplates";
+import TemplatePreview from "./TemplatePreview";
+
+const emptyChannel = {
+  botToken: "", chatId: "", apiKey: "", from: "", fromName: "", to: "", webhookUrl: "",
+};
+const emptyChannelErrors = { ...emptyChannel, name: "" };
 
 const NotificationsConfig = () => {
   // 状态管理
@@ -78,25 +84,10 @@ const NotificationsConfig = () => {
   const [channelForm, setChannelForm] = useState({
     name: "",
     type: "telegram",
-    config: {
-      botToken: "",
-      chatId: "",
-      apiKey: "",
-      from: "",
-      to: "",
-      webhookUrl: "",
-    },
+    config: emptyChannel,
     enabled: true,
   });
-  const [channelFormErrors, setChannelFormErrors] = useState({
-    name: "",
-    botToken: "",
-    chatId: "",
-    apiKey: "",
-    from: "",
-    to: "",
-    webhookUrl: "",
-  });
+  const [channelFormErrors, setChannelFormErrors] = useState(emptyChannelErrors);
 
   // 模板管理状态
   const [isTemplateDialogOpen, setIsTemplateDialogOpen] = useState(false);
@@ -106,6 +97,7 @@ const NotificationsConfig = () => {
   const [templateForm, setTemplateForm] = useState({
     name: "",
     type: "monitor",
+    isCustom: true,
     subject: "",
     content: "",
   });
@@ -114,22 +106,11 @@ const NotificationsConfig = () => {
 
   const { t } = useTranslation();
 
-  // 模板变量
-  const templateVariables = [
-    { value: "${name}", key: "name" },
-    { value: "${status}", key: "status" },
-    { value: "${previous_status}", key: "previous_status" },
-    { value: "${time}", key: "time" },
-    { value: "${url}", key: "url" },
-    { value: "${response_time}", key: "response_time" },
-    { value: "${status_code}", key: "status_code" },
-    { value: "${expected_status}", key: "expected_status" },
-    { value: "${error}", key: "error" },
-    { value: "${details}", key: "details" },
-    { value: "${hostname}", key: "hostname" },
-    { value: "${ip_addresses}", key: "ip_addresses" },
-    { value: "${os}", key: "os" },
-  ];
+  const subjectRef = useRef<HTMLInputElement>(null);
+  const [targetField, setTargetField] = useState<"subject" | "content">("content");
+  const [previewEmail, setPreviewEmail] = useState(false);
+  const englishReminder = (type: string) =>
+    (type === "subscription" ? settings?.subscriptions : settings?.agents)?.reminder.language === "en";
 
   // 加载所有配置数据
   const loadData = useCallback(async () => {
@@ -182,25 +163,10 @@ const NotificationsConfig = () => {
     setChannelForm({
       name: "",
       type: "telegram",
-      config: {
-        botToken: "",
-        chatId: "",
-        apiKey: "",
-        from: "",
-        to: "",
-        webhookUrl: "",
-      },
+      config: emptyChannel,
       enabled: true,
     });
-    setChannelFormErrors({
-      name: "",
-      botToken: "",
-      chatId: "",
-      apiKey: "",
-      from: "",
-      to: "",
-      webhookUrl: "",
-    });
+    setChannelFormErrors(emptyChannelErrors);
     setIsAddChannelOpen(true);
   };
 
@@ -232,6 +198,10 @@ const NotificationsConfig = () => {
     const readString = (value: unknown) =>
       typeof value === "string" ? value : "";
 
+    const sender = parseSender({
+      from: readString(normalizedConfig.from),
+      fromName: readString(normalizedConfig.fromName),
+    });
     setChannelForm({
       name: channel.name,
       type: channel.type,
@@ -239,21 +209,14 @@ const NotificationsConfig = () => {
         botToken: readString(normalizedConfig.botToken),
         chatId: readString(normalizedConfig.chatId),
         apiKey: readString(normalizedConfig.apiKey),
-        from: readString(normalizedConfig.from),
+        from: sender.from,
+        fromName: sender.fromName,
         to: readString(normalizedConfig.to),
         webhookUrl: readString(normalizedConfig.webhookUrl),
       },
       enabled: channel.enabled,
     });
-    setChannelFormErrors({
-      name: "",
-      botToken: "",
-      chatId: "",
-      apiKey: "",
-      from: "",
-      to: "",
-      webhookUrl: "",
-    });
+    setChannelFormErrors(emptyChannelErrors);
     setIsEditChannelOpen(true);
   };
 
@@ -271,15 +234,7 @@ const NotificationsConfig = () => {
 
   // 验证渠道表单
   const validateChannelForm = (): boolean => {
-    const errors = {
-      name: "",
-      botToken: "",
-      chatId: "",
-      apiKey: "",
-      from: "",
-      to: "",
-      webhookUrl: "",
-    };
+    const errors = { ...emptyChannelErrors };
 
     let isValid = true;
 
@@ -304,8 +259,16 @@ const NotificationsConfig = () => {
         errors.apiKey = t("notifications.channels.errors.apiKeyRequired");
         isValid = false;
       }
+      const sender = parseSender(channelForm.config);
+      if (!sender.validName) {
+        errors.fromName = t("notifications.channels.errors.invalidFromName");
+        isValid = false;
+      }
       if (!channelForm.config.from.trim()) {
         errors.from = t("notifications.channels.errors.fromRequired");
+        isValid = false;
+      } else if (!sender.validAddress) {
+        errors.from = t("notifications.channels.errors.invalidFromEmail");
         isValid = false;
       }
       if (!channelForm.config.to.trim()) {
@@ -408,9 +371,12 @@ const NotificationsConfig = () => {
     setTemplateForm({
       name: "",
       type: "monitor",
+      isCustom: true,
       subject: "",
       content: "",
     });
+    setTargetField("content");
+    setPreviewEmail(false);
     setIsTemplateDialogOpen(true);
   };
 
@@ -419,9 +385,12 @@ const NotificationsConfig = () => {
     setTemplateForm({
       name: template.name,
       type: template.type,
+      isCustom: template.isCustom,
       subject: template.subject,
       content: template.content,
     });
+    setTargetField("content");
+    setPreviewEmail(false);
     setIsTemplateDialogOpen(true);
   };
 
@@ -489,15 +458,15 @@ const NotificationsConfig = () => {
 
   // 插入模板变量
   const insertVariable = (variable: string) => {
-    if (contentTextAreaRef.current) {
-      const start = contentTextAreaRef.current.selectionStart;
-      const end = contentTextAreaRef.current.selectionEnd;
-      const text = contentTextAreaRef.current.value;
-      const newText = text.substring(0, start) + variable + text.substring(end);
-      if (contentTextAreaRef.current.maxLength > 0 && newText.length > contentTextAreaRef.current.maxLength) return;
-      setTemplateForm({ ...templateForm, content: newText });
-      contentTextAreaRef.current.focus();
-    }
+    const field = targetField === "subject" ? subjectRef.current : contentTextAreaRef.current;
+    if (!field) return;
+    const start = field.selectionStart ?? field.value.length;
+    const end = field.selectionEnd ?? start;
+    const next = field.value.slice(0, start) + variable + field.value.slice(end);
+    if (field.maxLength > 0 && next.length > field.maxLength) return;
+    setTemplateForm({ ...templateForm, isCustom: true, [targetField]: next });
+    field.focus();
+    requestAnimationFrame(() => field.setSelectionRange(start + variable.length, start + variable.length));
   };
 
   // 渲染渠道Tab
@@ -595,53 +564,31 @@ const NotificationsConfig = () => {
                 {t("notifications.templates.noTemplates")}
               </Text>
             ) : (
-              <Flex direction="column" gap="3">
+              <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
                 {templates.map((template) => (
-                  <Card key={template.id} className="px-4">
-                    <Flex direction="column" gap="3">
-                      <Flex justify="between" align="center" wrap="wrap" gap="2">
-                        <Flex gap="2" align="center" wrap="wrap">
-                          <Text weight="medium">{template.type === "subscription" ? t("subs.template") : template.type === "renewal" ? t("renewal.template") : template.name}</Text>
-                          {template.isDefault && (
-                            <Text size="1">
-                              {t("notifications.templates.defaultTemplate")}
-                            </Text>
-                          )}
-                        </Flex>
-                        <Flex gap="2">
-                          <Button
-                            variant="secondary"
-                            onClick={() => handleEditTemplateClick(template)}
-                          >
+                  <Card key={template.id} className="min-w-0 px-4">
+                    <div className="grid min-w-0 gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <strong className="min-w-0 font-semibold [overflow-wrap:anywhere]">
+                          {template.type === "subscription" ? t("subs.template")
+                            : template.type === "renewal" ? t("renewal.template") : template.name}
+                        </strong>
+                        <div className="flex items-center gap-2">
+                          <Button size="sm" variant="secondary" onClick={() => handleEditTemplateClick(template)}>
                             {t("common.edit")}
                           </Button>
-                          <Button
-                            variant="secondary"
-                            onClick={() => handleDeleteTemplateClick(template)}
-                            disabled={template.isDefault}
-                          >
-                            {t("common.delete")}
-                          </Button>
-                        </Flex>
-                      </Flex>
-                      <Box>
-                        <Text size="2" weight="medium">
-                          {t("notifications.templates.subject")}:
-                        </Text>
-                        <Text size="2">{template.type === "subscription" && template.subject === subscriptionTemplate.subject
-                          ? t("subs.template") : template.type === "renewal" && template.subject === reminderTemplate.subject
-                          ? t("renewal.template") : template.subject}</Text>
-                      </Box>
-                      <Box>
-                        <Text size="2" weight="medium">
-                          {t("notifications.templates.content")}:
-                        </Text>
-                        <Box>{template.content}</Box>
-                      </Box>
-                    </Flex>
+                          {!template.isDefault && (
+                            <Button size="sm" variant="ghost" onClick={() => handleDeleteTemplateClick(template)}>
+                              {t("common.delete")}
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                      <TemplatePreview template={template} english={englishReminder(template.type)} />
+                    </div>
                   </Card>
                 ))}
-              </Flex>
+              </div>
             )}
           </Box>
         </Box>
@@ -787,51 +734,28 @@ const NotificationsConfig = () => {
             )}
             {channelForm.type === "resend" && (
               <>
-                <TextField.Input
-                  placeholder={t("notifications.channels.apiKey")}
-                  value={channelForm.config.apiKey}
-                  onChange={(e) =>
-                    setChannelForm({
-                      ...channelForm,
-                      config: { ...channelForm.config, apiKey: e.target.value },
-                    })
-                  }
-                />
-                {channelFormErrors.apiKey && (
-                  <Text role="alert" className="text-xs text-destructive">
-                    {channelFormErrors.apiKey}
-                  </Text>
-                )}
-                <TextField.Input
-                  placeholder={t("notifications.channels.from")}
-                  value={channelForm.config.from}
-                  onChange={(e) =>
-                    setChannelForm({
-                      ...channelForm,
-                      config: { ...channelForm.config, from: e.target.value },
-                    })
-                  }
-                />
-                {channelFormErrors.from && (
-                  <Text role="alert" className="text-xs text-destructive">
-                    {channelFormErrors.from}
-                  </Text>
-                )}
-                <TextField.Input
-                  placeholder={t("notifications.channels.to")}
-                  value={channelForm.config.to}
-                  onChange={(e) =>
-                    setChannelForm({
-                      ...channelForm,
-                      config: { ...channelForm.config, to: e.target.value },
-                    })
-                  }
-                />
-                {channelFormErrors.to && (
-                  <Text role="alert" className="text-xs text-destructive">
-                    {channelFormErrors.to}
-                  </Text>
-                )}
+                {(["apiKey", "fromName", "from", "to"] as const).map(key => (
+                  <label key={key} className="grid min-w-0 gap-1.5 text-sm">
+                    {t("notifications.channels." + key)}
+                    <TextField.Input
+                      type={key === "apiKey" ? "password" : "text"}
+                      autoComplete="off"
+                      maxLength={key === "fromName" ? 64 : undefined}
+                      placeholder={{
+                        apiKey: "re_…", fromName: "LunaProbe",
+                        from: "alerts@example.com", to: "admin@example.com, ops@example.com",
+                      }[key]}
+                      value={channelForm.config[key]}
+                      onChange={event => setChannelForm({
+                        ...channelForm,
+                        config: { ...channelForm.config, [key]: event.target.value },
+                      })}
+                    />
+                    {channelFormErrors[key] && (
+                      <Text role="alert" className="text-xs text-destructive">{channelFormErrors[key]}</Text>
+                    )}
+                  </label>
+                ))}
               </>
             )}
             {(channelForm.type === "feishu" ||
@@ -875,97 +799,142 @@ const NotificationsConfig = () => {
   const renderTemplateDialog = () => {
     const isSubscription = templateForm.type === "subscription";
     const isRenewal = templateForm.type === "renewal" || isSubscription;
-    const defaultText = isSubscription ? subscriptionTemplate.content : reminderTemplate.content;
+    const defaults = defaultTemplates.find(template => template.type === templateForm.type);
+    const details = templateForm.type === "agent"
+      ? ["host", "hostname", "ip_addresses", "os", "last_seen"]
+      : ["address", "url", "response_time", "status_code", "expected_status"];
     const variables = isRenewal
-      ? ["name", isSubscription ? "category" : "region", "provider", "due", "remaining", "price", "cycle", "auto"]
-          .map(key => ({ key, value: "${" + key + "}" }))
-      : templateVariables;
+      ? [
+          ...(targetField === "subject" ? ["event", "summary", "count"] : []),
+          "name", "remaining", "due", "context", "billing", "auto",
+          isSubscription ? "category" : "region", "provider", "price", "cycle",
+        ]
+      : ["event", "name", "diagnosis", "time", ...details, "status", "previous_status", "error", "details"];
     return (
       <Dialog
         open={isTemplateDialogOpen}
         onOpenChange={setIsTemplateDialogOpen}
       >
-        <DialogContent className="dialog-form" aria-describedby={undefined}>
+        <DialogContent className="dialog-form max-w-xl" aria-describedby={undefined}>
           <DialogTitle>
             {isRenewal ? t(isSubscription ? "subs.template" : "renewal.template") : selectedTemplate
               ? t("notifications.templates.edit")
               : t("notifications.templates.add")}
           </DialogTitle>
           <div className="dialog-fields">
-            {!isRenewal && <>
-              <TextField.Input
-                placeholder={t("notifications.templates.name")}
-                value={templateForm.name}
-                onChange={(e) =>
-                  setTemplateForm({ ...templateForm, name: e.target.value })
-                }
-              />
-              <Select
-                value={templateForm.type}
-                onValueChange={(value) =>
-                  setTemplateForm({ ...templateForm, type: value })
-                }
-              >
-                <SelectTrigger aria-label={t("notifications.templates.title")}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="monitor">
-                    {t("notifications.settings.monitors")}
-                  </SelectItem>
-                  <SelectItem value="agent">
-                    {t("notifications.settings.agents")}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </>}
-            <TextField.Input
-              aria-label={t("notifications.templates.subject")}
-              placeholder={t("notifications.templates.subject")}
-              value={templateForm.subject}
-              onChange={(e) =>
-                setTemplateForm({ ...templateForm, subject: e.target.value })
-              }
-            />
-            <TextArea
-              ref={contentTextAreaRef}
-              aria-label={t("notifications.templates.content")}
-              placeholder={isRenewal ? defaultText : t("notifications.templates.content")}
-              maxLength={isRenewal ? 500 : undefined}
-              value={templateForm.content}
-              onChange={(e) =>
-                setTemplateForm({ ...templateForm, content: e.target.value })
-              }
-              rows={5}
-            />
-            <Box>
-              <Text size="2" weight="medium" mb="2">
-                {t("notifications.templates.variables")}
-              </Text>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {variables.map((variable) => (
-                  <Button
-                    key={variable.value}
-                    size="sm"
-                    className="h-8 px-2.5 text-xs sm:h-7"
-                    variant="secondary"
-                    onClick={() => insertVariable(variable.value)}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" variant={previewEmail ? "secondary" : "default"}
+                aria-pressed={!previewEmail} onClick={() => setPreviewEmail(false)}>
+                {t("common.edit")}
+              </Button>
+              <Button size="sm" variant={previewEmail ? "default" : "secondary"}
+                aria-pressed={previewEmail} onClick={() => setPreviewEmail(true)}>
+                {t("notifications.templates.emailPreview")}
+              </Button>
+            </div>
+            {previewEmail ? (
+              <TemplatePreview template={templateForm} english={englishReminder(templateForm.type)} email />
+            ) : (
+              <>
+                {!isRenewal && <>
+                  <TextField.Input
+                    placeholder={t("notifications.templates.name")}
+                    value={templateForm.name}
+                    onChange={(e) =>
+                      setTemplateForm({ ...templateForm, name: e.target.value })
+                    }
+                  />
+                  <Select
+                    disabled={selectedTemplate?.isDefault}
+                    value={templateForm.type}
+                    onValueChange={(value) =>
+                      setTemplateForm({ ...templateForm, type: value, isCustom: true })
+                    }
                   >
-                    {isRenewal ? variable.value : t(`notifications.variables.${variable.key}`)}
-                  </Button>
-                ))}
-              </div>
-            </Box>
+                    <SelectTrigger aria-label={t("notifications.templates.title")}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="monitor">
+                        {t("notifications.settings.monitors")}
+                      </SelectItem>
+                      <SelectItem value="agent">
+                        {t("notifications.settings.agents")}
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </>}
+                <TextField.Input
+                  ref={subjectRef}
+                  onFocus={() => setTargetField("subject")}
+                  aria-label={t("notifications.templates.subject")}
+                  placeholder={t("notifications.templates.subject")}
+                  value={templateForm.subject}
+                  onChange={(e) =>
+                    setTemplateForm({ ...templateForm, isCustom: true, subject: e.target.value })
+                  }
+                />
+                <TextArea
+                  ref={contentTextAreaRef}
+                  onFocus={() => setTargetField("content")}
+                  aria-label={t("notifications.templates.content")}
+                  placeholder={t("notifications.templates.content")}
+                  maxLength={isRenewal ? 500 : undefined}
+                  value={templateForm.content}
+                  onChange={(e) =>
+                    setTemplateForm({ ...templateForm, isCustom: true, content: e.target.value })
+                  }
+                  rows={5}
+                />
+                <Box>
+                  <Text size="2" weight="medium" mb="2">
+                    {t("notifications.templates.variables")} · {t("notifications.templates." + targetField)}
+                  </Text>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {variables.map((variable) => (
+                      <Button
+                        key={variable}
+                        title={"${" + variable + "}"}
+                        size="sm"
+                        className="h-8 px-2.5 text-xs sm:h-7"
+                        variant="secondary"
+                        onClick={() => insertVariable("${" + variable + "}")}
+                      >
+                        {t("notifications.variables." + variable)}
+                      </Button>
+                    ))}
+                  </div>
+                </Box>
+              </>
+            )}
           </div>
-          <DialogFooter>
-            {isRenewal && <Button variant="secondary" className="mr-auto" disabled={templateForm.content === defaultText}
-              onClick={() => setTemplateForm({ ...templateForm, content: defaultText })}>{t("renewal.resetTemplate")}</Button>}
-            <DialogClose asChild>
-              <Button variant="ghost">{t("common.cancel")}</Button>
-            </DialogClose>
-            <Button onClick={handleSaveTemplate} disabled={saving}>
-              {saving ? t("common.savingChanges") : t("common.save")}
-            </Button>
+          <DialogFooter className="items-center">
+            {defaults && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="group mr-auto gap-1.5 border border-primary/15 bg-primary/5 text-xs font-medium text-primary hover:bg-primary/10 hover:text-primary disabled:border-transparent disabled:bg-transparent disabled:text-muted-foreground sm:text-sm"
+                disabled={saving || !templateForm.isCustom}
+                onClick={() => setTemplateForm({
+                  ...templateForm,
+                  isCustom: false,
+                  subject: defaults.subject,
+                  content: defaults.content,
+                })}
+              >
+                <RotateCcw aria-hidden="true" className="size-3.5 motion-safe:transition-transform motion-safe:group-hover:-rotate-45" />
+                {t("renewal.resetTemplate")}
+              </Button>
+            )}
+            <div className="flex items-center gap-1 sm:gap-2">
+              <DialogClose asChild>
+                <Button variant="ghost" className="px-3 sm:px-4">{t("common.cancel")}</Button>
+              </DialogClose>
+              <Button onClick={handleSaveTemplate} disabled={saving}>
+                {saving ? t("common.savingChanges") : t("common.save")}
+              </Button>
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -285,6 +285,7 @@ export const notificationTemplates = sqliteTable("notification_templates", {
   subject: text("subject").notNull(),
   content: text("content").notNull(),
   is_default: int("is_default").notNull().default(0),
+  is_custom: int("is_custom", { mode: "boolean" }).notNull().default(true),
   created_by: int("created_by")
     .notNull()
     .references(() => users.id),

@@ -48,6 +48,7 @@ export interface ReminderCandidate {
   renewal: string;
   location: string | null;
   language: string;
+  is_custom: number | null;
   template: string | null;
   subject: string | null;
 }
@@ -60,7 +61,7 @@ export async function pendingRenewals(
   return db.all(sql`
     WITH candidates AS (${candidates})
     SELECT c.*, json_extract(c.schedule, '$.language') AS language,
-      n.id AS channel, t.content AS template, t.subject FROM candidates c
+      n.id AS channel, t.is_custom, t.content AS template, t.subject FROM candidates c
     LEFT JOIN ${notificationTemplates} t ON t.id = (
       SELECT id FROM ${notificationTemplates}
       WHERE created_by = c.owner AND type = ${kind} ORDER BY is_default DESC, id LIMIT 1
@@ -82,6 +83,7 @@ export interface ReminderItem {
   id: number;
   due: string;
   line: string;
+  values: Record<string, string>;
 }
 
 // 同一项目、到期日、日期、渠道只允许一个 Worker 领取，领取时重新核对归属、开关和渠道。

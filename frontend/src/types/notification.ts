@@ -20,6 +20,7 @@ export interface NotificationTemplate {
   subject: string;
   content: string;
   isDefault: boolean;
+  isCustom: boolean;
   createdBy?: number;
   createdAt?: string;
   updatedAt?: string;

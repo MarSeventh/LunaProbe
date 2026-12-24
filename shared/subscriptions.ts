@@ -15,8 +15,8 @@ export const defaultSubscriptionRules: SubscriptionRules = {
 export const subscriptionTemplate = {
   name: "订阅到期提醒",
   type: "subscription",
-  subject: "订阅到期提醒",
-  content: "${name} · ${due} · ${remaining}\n${category} · ${price} / ${cycle} · ${auto}",
+  subject: "${event} · ${summary}",
+  content: "${name} · ${remaining}\n到期日期：${due}\n${context}\n${billing}\n续订方式：${auto}",
 };
 
 export interface SubscriptionDetails {

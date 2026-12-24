@@ -1,3 +1,4 @@
+import { defaultTemplates } from "../../../shared/notificationTemplates";
 import { agentRules, monitorRules, subscriptionRules } from "../models/notification";
 import {
   NotificationChannel,
@@ -119,6 +120,19 @@ export const deleteNotificationChannel = async (
   }
 };
 
+// 未自定义的模板只从数据库读取身份和名称，标题与正文始终跟随当前版本。
+function resolveTemplate(row: typeof notificationTemplates.$inferSelect): NotificationTemplate {
+  const defaults = !row.is_custom && defaultTemplates.find(item => item.type === row.type);
+  return {
+    ...row,
+    is_default: Boolean(row.is_default),
+    subject: defaults ? defaults.subject : row.subject,
+    content: defaults ? defaults.content : row.content,
+    created_at: row.created_at ?? "",
+    updated_at: row.updated_at ?? "",
+  };
+}
+
 // 获取指定用户的所有通知模板
 export const getNotificationTemplates = async (userId: number): Promise<
   NotificationTemplate[]
@@ -131,7 +145,7 @@ export const getNotificationTemplates = async (userId: number): Promise<
       desc(notificationTemplates.is_default),
       asc(notificationTemplates.id)
     );
-  return result || [];
+  return result.map(resolveTemplate);
 };
 
 // 根据ID和用户ID获取通知模板
@@ -143,21 +157,23 @@ export const getNotificationTemplateById = async (
     .select()
     .from(notificationTemplates)
     .where(and(eq(notificationTemplates.id, id), eq(notificationTemplates.created_by, userId)));
-  return result[0];
+  return result[0] ? resolveTemplate(result[0]) : null;
 };
 
-// 创建通知模板 (保留不变, created_by 已包含用户信息)
+// 创建通知模板
 export const createNotificationTemplate = async (
   template: Omit<NotificationTemplate, "id" | "created_at" | "updated_at">
 ): Promise<number> => {
+  const defaults = template.is_custom ? undefined : defaultTemplates.find(item => item.type === template.type);
   const result = await db
     .insert(notificationTemplates)
     .values({
       name: template.name,
       type: template.type,
-      subject: template.subject,
-      content: template.content,
+      subject: defaults?.subject ?? template.subject,
+      content: defaults?.content ?? template.content,
       is_default: template.is_default ? 1 : 0,
+      is_custom: !defaults,
       created_by: template.created_by,
     })
     .returning();
@@ -183,12 +199,21 @@ export const updateNotificationTemplate = async (
     updateData.type = template.type;
   }
 
-  if (template.subject !== undefined) {
-    updateData.subject = template.subject;
-  }
-
-  if (template.content !== undefined) {
-    updateData.content = template.content;
+  if (template.is_custom !== undefined || template.subject !== undefined || template.content !== undefined) {
+    const existing = await getNotificationTemplateById(id, userId);
+    if (!existing) return false;
+    if (template.is_custom === false) {
+      const defaults = defaultTemplates.find(item => item.type === (template.type ?? existing.type));
+      if (!defaults) return false;
+      updateData.subject = defaults.subject;
+      updateData.content = defaults.content;
+      updateData.is_custom = false;
+    } else {
+      // 如果只提交了一项，另一项要保留当前有效文案，而非数据库中的旧版本。
+      updateData.subject = template.subject ?? existing.subject;
+      updateData.content = template.content ?? existing.content;
+      updateData.is_custom = true;
+    }
   }
 
   if (template.is_default !== undefined) {
@@ -199,6 +224,7 @@ export const updateNotificationTemplate = async (
     return true; // 没有需要更新的字段时视为成功
   }
 
+  updateData.updated_at = new Date().toISOString();
   const result = await db
     .update(notificationTemplates)
     .set(updateData)

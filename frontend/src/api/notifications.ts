@@ -24,6 +24,7 @@ type BackendNotificationTemplate = {
   subject: string;
   content: string;
   is_default: number | boolean;
+  is_custom: number | boolean;
   created_by?: number;
   created_at?: string;
   updated_at?: string;
@@ -101,6 +102,7 @@ const transformTemplate = (
   subject: template.subject,
   content: template.content,
   isDefault: normalizeBoolean(template.is_default, false),
+  isCustom: normalizeBoolean(template.is_custom, true),
   createdBy: template.created_by,
   createdAt: template.created_at,
   updatedAt: template.updated_at,
@@ -329,6 +331,7 @@ export const createNotificationTemplate = async (
       subject: template.subject,
       content: template.content,
       is_default: template.isDefault,
+      is_custom: template.isCustom,
     };
 
     const response = await api.post<{
@@ -367,6 +370,7 @@ export const updateNotificationTemplate = async (
     if (template.type !== undefined) payload.type = template.type;
     if (template.subject !== undefined) payload.subject = template.subject;
     if (template.content !== undefined) payload.content = template.content;
+    if (template.isCustom !== undefined) payload.is_custom = template.isCustom;
     if (template.isDefault !== undefined) {
       payload.is_default = template.isDefault;
     }
