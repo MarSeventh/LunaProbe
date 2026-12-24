@@ -743,7 +743,7 @@ const enUS = {
     "notifications.channels.errors.apiKeyRequired": "API Key is required",
     "notifications.channels.errors.fromRequired": "Sender is required",
     "notifications.channels.errors.toRequired": "Recipient is required",
-    "notifications.channels.errors.invalidFromEmail": "Invalid sender format",
+    "notifications.channels.errors.invalidFromEmail": "Enter only the email address here. Use Sender name for the display name.",
     "notifications.channels.errors.webhookUrlRequired": "Webhook URL is required",
     "notifications.channels.apiKey": "Resend API Key",
     "notifications.channels.webhookUrl": "Webhook URL",

@@ -1,4 +1,4 @@
-import type { NotificationMessage, Tone } from "./notificationTemplates";
+import { formatExpectedStatus, type NotificationMessage, type Tone } from "./notificationTemplates";
 
 const colors: Record<Tone, string> = {
   danger: "#c33749",
@@ -19,9 +19,12 @@ function renderRow(line: string) {
   if (!field) {
     return `<tr><td colspan="2" style="${cell};font-weight:600;color:#172742">${escapeHtml(line)}</td></tr>`;
   }
+  // 兼容保留旧版双行状态的模板，不改写用户保存的正文。
+  const label = field[1].trimEnd().replace(/(实际|期望|预期)状态码$/, "$1状态");
+  const value = /(?:期望|预期)状态$/.test(label) ? formatExpectedStatus(field[2]) : field[2];
   return `<tr>
-    <td class="label" width="94" style="${cell};color:#60728b">${escapeHtml(field[1])}</td>
-    <td style="${cell};color:#20324b">${escapeHtml(field[2])}</td>
+    <td class="label" width="94" style="${cell};color:#60728b">${escapeHtml(label)}</td>
+    <td style="${cell};padding-left:12px;color:#20324b">${escapeHtml(value)}</td>
   </tr>`;
 }
 
@@ -34,7 +37,7 @@ export function renderNotificationEmail({ subject, content, tone }: Notification
 @media only screen and (max-width: 420px) {
   .outer { padding: 12px 6px !important; }
   .inner { padding-left: 12px !important; padding-right: 12px !important; }
-  .label { width: 78px !important; }
+  .label { width: 84px !important; }
   h1 { font-size: 16px !important; }
 }
 </style></head>

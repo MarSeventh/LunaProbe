@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { formatSender } from "../../shared/mailSender";
+import { renderNotificationEmail } from "../../shared/notificationEmail";
 import { defaultTemplates, reminderBody, reminderMessage, reminderValues, renderAlert } from "../../shared/notificationTemplates";
 import { fileURLToPath } from "node:url";
 import { getPlatformProxy } from "wrangler";
@@ -12,11 +13,12 @@ import { exportSnapshot, restoreSnapshot } from "../src/repositories/backup";
 import { getNotificationTemplates, getNotificationTemplateById, updateNotificationTemplate } from "../src/repositories/notification";
 import { sendNotificationByChannel } from "../src/services/NotificationService";
 
-test("发件人支持旧配置、自定义名称和默认名称，拒绝多行邮件头", () => {
+test("发件邮箱只接受单个地址，发件人名称单独设置且拒绝多行邮件头", () => {
   const from = "alerts@example.com";
   assert.equal(formatSender({ from }), "LunaProbe <alerts@example.com>");
-  assert.equal(formatSender({ from: '"运维" <alerts@example.com>' }), "运维 <alerts@example.com>");
-  assert.equal(formatSender({ from: "旧名称 <alerts@example.com>", fromName: "月探" }), "月探 <alerts@example.com>");
+  assert.equal(formatSender({ from, fromName: "月探" }), "月探 <alerts@example.com>");
+  assert.equal(formatSender({ from: '"运维" <alerts@example.com>' }), null);
+  assert.equal(formatSender({ from: "旧名称 <alerts@example.com>", fromName: "月探" }), null);
   assert.equal(formatSender({ from, fromName: "ops\r\nBcc: other@example.com" }), null);
   assert.equal(formatSender({ from: "alerts@example.com,other@example.com" }), null);
 });
@@ -113,6 +115,17 @@ test("英文到期提醒保留合并标题，缺少费用或地区时不显示�
   assert.equal(group.content, item.line + "\n\n" + item.line);
   assert.doesNotMatch(reminderMessage(template, [item], true, false).content, /Demo/);
   assert.equal(reminderBody(template, data, true), "Demo · 3d left\nDue date: 2027-01-01\nRenewal: Manual");
+});
+
+test("旧版邮件状态标签与数字留出间距，区分状态范围和具体状态", () => {
+  const html = renderNotificationEmail({
+    subject: "网站异常",
+    content: "📝 实际状态码: 503\n🎯 期望状态码: 2\n期望状态码：204",
+    tone: "danger",
+  });
+  assert.match(html, /📝 实际状态<\/td>\s*<td [^>]*padding-left:12px[^>]*>503<\/td>/);
+  assert.match(html, /🎯 期望状态<\/td>\s*<td [^>]*>2xx<\/td>/);
+  assert.match(html, /期望状态<\/td>\s*<td [^>]*>204<\/td>/);
 });
 
 test("Resend 使用渠道名称配置、纯文本和安全转义的 HTML", async t => {

@@ -40,6 +40,10 @@ export function renderSubject(template: string, values: Variables) {
   return renderText(template, values).replace(/[\r\n\t]+/g, " ").slice(0, 160);
 }
 
+export function formatExpectedStatus(status: string) {
+  return /^[1-5]$/.test(status) ? status + "xx" : status;
+}
+
 export function renderAlert(template: MessageTemplate, values: Variables): NotificationMessage {
   const { status, status_code: code, expected_status: expected, error } = values;
   let address = "";
@@ -57,7 +61,7 @@ export function renderAlert(template: MessageTemplate, values: Variables): Notif
     const up = status === "up";
     tone = up ? "success" : "danger";
     event = up ? "🟢 网站恢复" : "🔴 网站异常";
-    const target = /^[1-5]$/.test(expected) ? expected + "xx" : expected;
+    const target = formatExpectedStatus(expected);
     if (code && code !== "无") {
       diagnosis = "HTTP 状态：" + code + (up || !target ? "" : "（预期 " + target + "）");
     } else if (!up) {

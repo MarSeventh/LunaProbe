@@ -733,7 +733,7 @@ const zhCN = {
     "notifications.channels.errors.apiKeyRequired": "API密钥为必填项",
     "notifications.channels.errors.fromRequired": "发件人为必填项",
     "notifications.channels.errors.toRequired": "收件人为必填项",
-    "notifications.channels.errors.invalidFromEmail": "发件人格式无效",
+    "notifications.channels.errors.invalidFromEmail": "请只填写邮箱地址，名称请填在「发件人名称」中",
     "notifications.channels.errors.webhookUrlRequired": "Webhook URL为必填项",
     "notifications.channels.apiKey": "Resend API密钥",
     "notifications.channels.webhookUrl": "Webhook URL",

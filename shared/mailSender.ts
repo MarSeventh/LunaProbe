@@ -5,13 +5,11 @@ interface SenderConfig {
 
 export function parseSender(config: SenderConfig) {
   const raw = typeof config?.from === "string" ? config.from : "";
-  const legacy = raw.match(/^\s*([^<>]*)<([^<>]+)>\s*$/);
-  const from = (legacy?.[2] ?? raw).trim();
-  const legacyName = legacy?.[1].trim().replace(/^"(.*)"$/, "$1") ?? "";
+  const from = raw.trim();
   const name = config?.fromName ?? "";
-  const fromName = typeof name === "string" && name.trim() ? name.trim() : legacyName;
+  const fromName = typeof name === "string" ? name.trim() : "";
   const validName = typeof name === "string" && fromName.length <= 64 &&
-    !/[\p{Cc}<>"\\]/u.test(name + fromName);
+    !/[\p{Cc}<>"\\]/u.test(name);
   const validAddress = !/\p{Cc}/u.test(raw) &&
     /^[^\s@<>,;:"\\]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(from);
   return { from, fromName, validName, validAddress };

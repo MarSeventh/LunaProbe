@@ -198,10 +198,6 @@ const NotificationsConfig = () => {
     const readString = (value: unknown) =>
       typeof value === "string" ? value : "";
 
-    const sender = parseSender({
-      from: readString(normalizedConfig.from),
-      fromName: readString(normalizedConfig.fromName),
-    });
     setChannelForm({
       name: channel.name,
       type: channel.type,
@@ -209,8 +205,8 @@ const NotificationsConfig = () => {
         botToken: readString(normalizedConfig.botToken),
         chatId: readString(normalizedConfig.chatId),
         apiKey: readString(normalizedConfig.apiKey),
-        from: sender.from,
-        fromName: sender.fromName,
+        from: readString(normalizedConfig.from),
+        fromName: readString(normalizedConfig.fromName),
         to: readString(normalizedConfig.to),
         webhookUrl: readString(normalizedConfig.webhookUrl),
       },
@@ -738,7 +734,7 @@ const NotificationsConfig = () => {
                   <label key={key} className="grid min-w-0 gap-1.5 text-sm">
                     {t("notifications.channels." + key)}
                     <TextField.Input
-                      type={key === "apiKey" ? "password" : "text"}
+                      type={key === "apiKey" ? "password" : key === "from" ? "email" : "text"}
                       autoComplete="off"
                       maxLength={key === "fromName" ? 64 : undefined}
                       placeholder={{
