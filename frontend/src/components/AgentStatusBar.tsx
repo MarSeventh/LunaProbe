@@ -3,7 +3,7 @@ import { locationOf, locationText } from "../lib/location";
 import CountryFlag from "./CountryFlag";
 import RenewalLine from "./RenewalLine";
 import TrafficUsage from "./TrafficUsage";
-import { formatTraffic } from "../../../shared/traffic";
+import { networkTotals } from "../../../shared/traffic";
 import { Link } from "react-router-dom";
 import type { ReactNode } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -16,8 +16,6 @@ import {
 import { faLaptop } from "@fortawesome/free-solid-svg-icons";
 import {
   Activity,
-  ArrowDown,
-  ArrowUp,
   Clock3,
   Cpu,
   HardDrive,
@@ -35,9 +33,13 @@ interface AgentStatusBarProps {
   actions?: ReactNode;
 }
 
-interface NetworkMetric {
-  bytes_sent: number;
-  bytes_recv: number;
+function reportedTotals(metrics?: string, selected?: string[]) {
+  if (!metrics) return null;
+  try {
+    return networkTotals(JSON.parse(metrics), selected);
+  } catch {
+    return null;
+  }
 }
 
 interface MetricBlockProps {
@@ -186,25 +188,7 @@ export default function AgentStatusBar({
 
   const storage = diskCapacity(latestMetric?.disk_metrics);
   const meter = actions ? agent.traffic : null;
-  let totalUpload: number | undefined;
-  let totalDownload: number | undefined;
-
-  if (!meter && latestMetric?.network_metrics) {
-    try {
-      const networks = JSON.parse(latestMetric.network_metrics) as NetworkMetric[];
-      totalUpload = networks.reduce(
-        (total, network) => total + (network.bytes_sent || 0),
-        0
-      );
-      totalDownload = networks.reduce(
-        (total, network) => total + (network.bytes_recv || 0),
-        0
-      );
-    } catch (error) {
-      console.error("解析网络数据失败:", error);
-    }
-  }
-
+  const total = meter?.total ?? reportedTotals(latestMetric?.network_metrics, meter?.plan.interfaces);
   const memoryDetail = formatCapacity(latestMetric?.memory_used, latestMetric?.memory_total);
   const storageDetail = formatCapacity(storage?.used, storage?.total);
   const cpuDetail = latestMetric?.cpu_cores
@@ -310,57 +294,32 @@ export default function AgentStatusBar({
           />
         </div>
 
-        <div className="grid gap-1 @min-[18rem]:grid-cols-[1.15fr_1fr] @min-[18rem]:gap-3">
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-1 py-1 @min-[18rem]:block">
-            <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground @min-[18rem]:mb-1">
-              <Activity className="size-3.5 text-violet-500" />
-              {t("agent.metrics.load.title")} · 1 / 5 / 15m
-            </div>
-            <div className="flex items-center justify-between gap-2 text-xs font-medium tabular-nums @min-[18rem]:gap-1">
-              <span>{formatLoad(latestMetric?.load_1)}</span>
-              <span>{formatLoad(latestMetric?.load_5)}</span>
-              <span>{formatLoad(latestMetric?.load_15)}</span>
-            </div>
-          </div>
-          <div className="min-w-0 py-1">
-            <div className="grid grid-cols-2 gap-2 text-center">
-              <div className="min-w-0">
-                <div className="mb-1 flex items-center justify-center gap-1 text-[11px] text-muted-foreground">
-                  <ArrowUp className="size-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
-                  <span className="truncate">{t(meter ? "traffic.sent" : "agent.metrics.network.sent")}</span>
-                </div>
-                <div className="truncate text-xs font-medium tabular-nums text-sky-600 dark:text-sky-400">
-                  {meter ? formatTraffic(meter.current.upload) : formatBytes(totalUpload)}
-                </div>
-              </div>
-              <div className="min-w-0">
-                <div className="mb-1 flex items-center justify-center gap-1 text-[11px] text-muted-foreground">
-                  <ArrowDown className="size-3.5 shrink-0 text-emerald-500" />
-                  <span className="truncate">{t(meter ? "traffic.received" : "agent.metrics.network.received")}</span>
-                </div>
-                <div className="truncate text-xs font-medium tabular-nums text-primary">
-                  {meter ? formatTraffic(meter.current.download) : formatBytes(totalDownload)}
-                </div>
-              </div>
-            </div>
-          </div>
+        <div className="flex items-center justify-between gap-1 text-xs tabular-nums">
+          <span className="flex items-center gap-1.5 text-muted-foreground">
+            <Activity className="size-3.5 text-violet-500" />
+            {t("agent.metrics.load.title")}
+          </span>
+          {([1, 5, 15] as const).map(minutes => (
+            <span key={minutes} className="inline-flex items-baseline gap-1 font-medium @min-[18rem]:gap-1.5">
+              <span className="text-[10px] font-normal text-muted-foreground">{minutes}m</span>
+              {formatLoad(latestMetric?.[`load_${minutes}`])}
+            </span>
+          ))}
         </div>
 
-        {meter && <div className="mt-3 border-y border-border/60 py-2.5">
-          <TrafficUsage meter={meter} />
-        </div>}
-        <footer className="mt-auto grid min-w-0 gap-2 pt-3 text-[11px] text-muted-foreground">
+        <div className="mt-3 border-y border-border/60 py-3">
+          <TrafficUsage agentId={agent.id} meter={meter} total={total} />
+        </div>
+        <footer className="flex min-w-0 items-center justify-between gap-2 pt-3 text-[11px] text-muted-foreground">
+          <span className="flex min-w-0 items-center gap-1.5" title={systemText}>
+            <Server className="size-3.5 shrink-0" />
+            <span className="truncate">{systemLabel}</span>
+          </span>
           {actions && agent.renewal && <RenewalLine info={agent.renewal} compact />}
-          <div className="flex min-w-0 items-center justify-between gap-3">
-            <span className="flex min-w-0 items-center gap-1.5" title={systemText}>
-              <Server className="size-3.5 shrink-0" />
-              <span className="truncate">{systemLabel}</span>
-            </span>
-            <span className="flex shrink-0 items-center gap-1.5" title={t("agent.lastUpdated") + ": " + updatedAt}>
-              <Clock3 className="size-3.5" />
-              <time dateTime={validTime ? agent.updated_at : undefined}>{shortTime}</time>
-            </span>
-          </div>
+          <span className="flex shrink-0 items-center gap-1.5" title={t("agent.lastUpdated") + ": " + updatedAt}>
+            <Clock3 className="size-3.5" />
+            <time dateTime={validTime ? agent.updated_at : undefined}>{shortTime}</time>
+          </span>
         </footer>
       </div>
     </article>

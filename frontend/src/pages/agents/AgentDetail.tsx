@@ -245,7 +245,7 @@ const AgentDetail = () => {
               ))}
             </dl>
             {agent.traffic && <div className="mt-5 border-t pt-4">
-              <TrafficUsage meter={agent.traffic} detail />
+              <TrafficUsage key={agent.id} agentId={agent.id} meter={agent.traffic} total={agent.traffic.total} detail />
             </div>}
             {agent.renewal && (
               <div className="mt-5 grid min-w-0 gap-2 border-t pt-4">

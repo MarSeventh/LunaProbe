@@ -1,8 +1,13 @@
 const enUS = {
   translation: {
     "traffic.title": "Monthly traffic",
-    "traffic.sent": "Sent",
-    "traffic.received": "Received",
+    "traffic.total": "Total traffic",
+    "traffic.monthShort": "Monthly",
+    "traffic.totalShort": "Total",
+    "traffic.switch": "Switch to {mode}",
+    "traffic.totalHint": "Interface counters may reset when the host or interface restarts.",
+    "traffic.counters": "NIC totals",
+    "traffic.split": "Sent / received share",
     "traffic.alert": "Traffic alerts",
     "traffic.quota": "Monthly limit (GB)",
     "traffic.unlimited": "Unlimited",
@@ -84,6 +89,7 @@ const enUS = {
     "renewal.info": "Renewal details",
     "renewal.due": "Due date",
     "renewal.dueOn": "Due {date}",
+    "renewal.dueIn": "Due in {count}d",
     "renewal.provider": "Provider",
     "renewal.cycle": "Billing cycle",
     "renewal.cycle.none": "Not set",

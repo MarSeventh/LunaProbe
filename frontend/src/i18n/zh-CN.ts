@@ -1,8 +1,13 @@
 const zhCN = {
   translation: {
     "traffic.title": "月流量",
-    "traffic.sent": "本期发送",
-    "traffic.received": "本期接收",
+    "traffic.total": "总流量",
+    "traffic.monthShort": "月流量",
+    "traffic.totalShort": "总流量",
+    "traffic.switch": "切换到{mode}",
+    "traffic.totalHint": "网卡累计收发量，主机或网卡重启后可能归零。",
+    "traffic.counters": "网卡累计",
+    "traffic.split": "发送 / 接收占比",
     "traffic.alert": "月流量告警",
     "traffic.quota": "每月配额（GB）",
     "traffic.unlimited": "不限量",
@@ -84,6 +89,7 @@ const zhCN = {
     "renewal.info": "续费信息",
     "renewal.due": "到期日期",
     "renewal.dueOn": "{date} 到期",
+    "renewal.dueIn": "{count} 天后到期",
     "renewal.provider": "服务商",
     "renewal.cycle": "计费周期",
     "renewal.cycle.none": "未设置",

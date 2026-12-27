@@ -24,23 +24,24 @@ export default function RenewalLine({ info, compact }: RenewalLineProps) {
   const price = amount === null ? "" : amount + " " + currency;
   const cycle = months ? t("renewal.months", { count: months }) : "";
   const rate = [price, cycle].filter(Boolean).join(" / ");
-  const details = [provider, rate, t(auto ? "renewal.auto" : "renewal.manual")].filter(Boolean).join(" · ");
-  const label = compact ? provider || rate : rate || provider;
+  const details = [provider, rate, compact && due && t("renewal.dueOn", { date: due }),
+    t(auto ? "renewal.auto" : "renewal.manual")].filter(Boolean).join(" · ");
+  const label = rate || provider || (!due && auto ? t("renewal.auto") : "");
+  let countdown = "";
+  if (days !== null) {
+    const key = compact ? "renewal.dueIn" : "renewal.left";
+    countdown = days === 0 ? t("renewal.today") : t(days < 0 ? "renewal.late" : key, { count: Math.abs(days) });
+  }
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <div tabIndex={0} className={cn("flex min-w-0 items-center gap-1.5 whitespace-nowrap text-muted-foreground tabular-nums",
-          compact ? "text-[11px]" : "text-xs")}>
+          compact ? "text-[11px]" : "text-xs", compact && days !== null && urgency(days))}>
           <CalendarClock className="size-3.5 shrink-0" />
-          {compact && label && <span className="truncate font-medium text-foreground">{label}</span>}
-          {compact && label && due && <span aria-hidden="true" className="text-muted-foreground/60">·</span>}
-          {due && <time dateTime={due}>{compact && days !== 0 ? t("renewal.dueOn", { date: due }) : due}</time>}
-          {auto && <RefreshCw aria-label={t("renewal.auto")} className="size-3 shrink-0" />}
-          {!compact && <span className="truncate">{label}</span>}
-          {!due && !label && auto && <span>{t("renewal.auto")}</span>}
-          {days !== null && <span className={"ml-auto shrink-0 font-medium " + urgency(days)}>
-            {days === 0 ? t("renewal.today") : t(days < 0 ? "renewal.late" : "renewal.left", { count: Math.abs(days) })}
-          </span>}
+          {due && <time dateTime={due}>{compact ? countdown : due}</time>}
+          {!compact && auto && <RefreshCw aria-label={t("renewal.auto")} className="size-3 shrink-0" />}
+          {(!compact || !due) && <span className="truncate">{label}</span>}
+          {!compact && days !== null && <span className={cn("ml-auto shrink-0 font-medium", urgency(days))}>{countdown}</span>}
         </div>
       </TooltipTrigger>
       <TooltipContent>{details}</TooltipContent>

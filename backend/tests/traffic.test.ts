@@ -34,6 +34,7 @@ test("分网卡建立基线，忽略回环、重复和乱序样本，校准后�
   const edited = configureTraffic(second, { plan, used: 800 }, now + 4);
   const third = recordTraffic(edited, [sample(5, 20, 190)], now + 5)!;
   assert.equal(third.current.used, 910);
+  assert.deepEqual(trafficSummary(third, false, now + 5)?.total, { upload: 20, download: 190 });
   assert.equal(trafficLevel(third.current), 90);
 });
 
@@ -50,6 +51,7 @@ test("UTC+8 闰月末重置，分摊跨期增量，归档上期校准与配额�
   assert.equal(after.current.start, "2028-02-29");
   assert.equal(after.current.end, "2028-03-31");
   assert.equal(after.current.used, 100);
+  assert.deepEqual(trafficSummary(after, false, boundary + 30000)?.total, { upload: 400, download: 0 });
   assert.equal(after.notified, 0);
   assert.equal(before.current.used, 850);
 });
@@ -113,6 +115,7 @@ test("D1 流量告警遵循通知设置，每档只发一次，备份恢复后�
   assert.equal(send.mock.callCount(), 3);
   const details = await getAgentDetail(1, 1);
   assert.equal(details?.traffic?.current.used, 110 * GB);
+  assert.deepEqual(details?.traffic?.total, { upload: 210 * GB, download: 0 });
   assert(!("counters" in details!.traffic!));
   assert.equal(await db.prepare("SELECT json_extract(traffic, '$.notified') AS level FROM agents WHERE id=1").first("level"), 90);
   await db.prepare("UPDATE agents SET traffic = json_set(traffic, '$.retry.after', 0) WHERE id=1").run();

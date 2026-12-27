@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { billingClock } from "../../../shared/renewal";
 import {
-  billedBytes, defaultPlan, trafficModes, trafficLevels,
+  billedBytes, defaultPlan, includesInterface, networkTotals, trafficModes, trafficLevels,
   type TrafficPeriod, type TrafficPlan, type TrafficSummary,
 } from "../../../shared/traffic";
 import { dueDate } from "./renewal";
@@ -66,8 +66,9 @@ function initial(plan: TrafficPlan, today: string): TrafficMeter {
 export function trafficSummary(state: TrafficMeter | null, detail = false, now = Date.now()): TrafficSummary | null {
   if (!state) return null;
   const { plan, current, history, counters } = advance(state, billingClock(now).today);
-  if (!detail) return { plan, current };
-  return { plan, current, history, interfaces: counters.map(item => item.interface) };
+  const total = networkTotals(counters, plan.interfaces);
+  if (!detail) return { plan, current, total };
+  return { plan, current, total, history, interfaces: counters.map(item => item.interface) };
 }
 
 export function configureTraffic(state: TrafficMeter | null, edit: z.infer<typeof trafficEdit>, now = Date.now()) {
@@ -123,10 +124,7 @@ export function recordTraffic(state: TrafficMeter | null, samples: TrafficSample
     let upload = 0;
     let download = 0;
     for (const [name, item] of counters) {
-      const selected = meter.plan.interfaces.length
-        ? meter.plan.interfaces.includes(name)
-        : !/^(lo\d*$|loopback)/i.test(name);
-      if (!selected) continue;
+      if (!includesInterface(name, meter.plan.interfaces)) continue;
       const last = previous.get(name);
       if (!last) continue;
       // 首次出现的网卡只建立基线；计数器归零后从新的读数继续累计。
