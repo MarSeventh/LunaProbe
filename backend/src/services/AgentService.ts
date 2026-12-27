@@ -2,6 +2,7 @@ import { manualLocation, type AgentLocation } from "../utils/location";
 import { Bindings } from "../models/db";
 import type { Agent } from "../models/agent";
 import { renewalSchema } from "../models/renewal";
+import { configureTraffic, trafficEdit, trafficSummary, type TrafficMeter } from "../models/traffic";
 import * as AgentRepository from "../repositories";
 import { generateToken, verifyToken } from "../utils/jwt";
 import { itemRuleStatements } from "../repositories/alertRules";
@@ -118,6 +119,7 @@ export async function getAgentDetail(agentId: number, userId: number) {
 
   return {
     ...rest,
+    traffic: trafficSummary(agent.traffic, true),
     ip_addresses: getFormattedIPAddresses(agent.ip_addresses as any),
   };
 }
@@ -133,6 +135,7 @@ export async function updateAgentService(
   userId: number,
   agentId: number,
   updateData: {
+    traffic?: unknown;
     notification?: unknown;
     renewal?: unknown;
     geo_override?: unknown;
@@ -159,6 +162,9 @@ export async function updateAgentService(
     }
 
     const changes: Partial<Agent> = {};
+    const edit = trafficEdit.optional().safeParse(updateData.traffic);
+    if (!edit.success) return { success: false, message: "流量设置无效", status: 400 };
+    const traffic = edit.data;
     if (updateData.renewal !== undefined) {
       const parsed = renewalSchema.nullable().safeParse(updateData.renewal);
       if (!parsed.success) return { success: false, message: "续费信息无效", status: 400 };
@@ -176,15 +182,16 @@ export async function updateAgentService(
     }
     const statements = await itemRuleStatements(userId, "agent", agentId, updateData.notification);
     if (!statements) return { success: false, message: "通知设置无效", status: 400 };
-    if (!Object.keys(changes).length && !statements.length) {
+    if (!Object.keys(changes).length && !statements.length && !traffic) {
       return { success: false, message: "缺少需要更新的字段", status: 400 };
     }
-    const { token, ...updatedAgent } = await AgentRepository.updateAgent(agentId, changes, statements);
+    const { token, ...updatedAgent } = await AgentRepository.updateAgent(agentId, changes, statements,
+      traffic && { previous: agent.traffic, apply: (state: TrafficMeter | null) => configureTraffic(state, traffic) });
 
     return {
       success: true,
       message: "客户端信息已更新",
-      agent: updatedAgent,
+      agent: { ...updatedAgent, traffic: trafficSummary(updatedAgent.traffic, true) },
       status: 200,
     };
   } catch (error) {
@@ -392,11 +399,11 @@ export async function updateAgentStatusService(
       network_metrics: JSON.stringify(item?.network || []),
     }));
 
-    const { recovered, previousDisks } = await AgentRepository.recordAgentReport(agent.id, {
+    const { recovered, previousDisks, traffic } = await AgentRepository.recordAgentReport(agent.id, {
       ...info,
       ip_addresses: JSON.stringify(info.ip_addresses),
       ...(location ? { geo_auto: location } : {}),
-    }, metrics);
+    }, metrics, agent.traffic, statusData);
 
     if (recovered) {
       const notification = handleAgentStatusNotification(agent.id, "online");
@@ -407,7 +414,7 @@ export async function updateAgentStatusService(
     const latest = metrics[metrics.length - 1];
     const thresholdCheck = handleAgentThresholdNotification(
       { ...agent, hostname: info.hostname, os: info.os, ip_addresses: JSON.stringify(info.ip_addresses) },
-      latest.cpu_usage, latest.memory_usage_rate, latest.disk_metrics, previousDisks,
+      latest.cpu_usage, latest.memory_usage_rate, latest.disk_metrics, previousDisks, traffic,
     );
     if (waitUntil) waitUntil(thresholdCheck);
     else await thresholdCheck;

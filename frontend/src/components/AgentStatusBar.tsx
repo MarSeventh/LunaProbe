@@ -2,6 +2,8 @@ import { diskCapacity } from "../../../shared/disk";
 import { locationOf, locationText } from "../lib/location";
 import CountryFlag from "./CountryFlag";
 import RenewalLine from "./RenewalLine";
+import TrafficUsage from "./TrafficUsage";
+import { formatTraffic } from "../../../shared/traffic";
 import { Link } from "react-router-dom";
 import type { ReactNode } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -183,10 +185,11 @@ export default function AgentStatusBar({
   const isConnecting = agent.status === "connecting";
 
   const storage = diskCapacity(latestMetric?.disk_metrics);
+  const meter = actions ? agent.traffic : null;
   let totalUpload: number | undefined;
   let totalDownload: number | undefined;
 
-  if (latestMetric?.network_metrics) {
+  if (!meter && latestMetric?.network_metrics) {
     try {
       const networks = JSON.parse(latestMetric.network_metrics) as NetworkMetric[];
       totalUpload = networks.reduce(
@@ -316,25 +319,28 @@ export default function AgentStatusBar({
               <div className="min-w-0">
                 <div className="mb-1 flex items-center justify-center gap-1 text-[11px] text-muted-foreground">
                   <ArrowUp className="size-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
-                  <span className="truncate">{t("agent.metrics.network.sent")}</span>
+                  <span className="truncate">{t(meter ? "traffic.sent" : "agent.metrics.network.sent")}</span>
                 </div>
                 <div className="truncate text-xs font-medium tabular-nums text-sky-600 dark:text-sky-400">
-                  {formatBytes(totalUpload)}
+                  {meter ? formatTraffic(meter.current.upload) : formatBytes(totalUpload)}
                 </div>
               </div>
               <div className="min-w-0">
                 <div className="mb-1 flex items-center justify-center gap-1 text-[11px] text-muted-foreground">
                   <ArrowDown className="size-3.5 shrink-0 text-emerald-500" />
-                  <span className="truncate">{t("agent.metrics.network.received")}</span>
+                  <span className="truncate">{t(meter ? "traffic.received" : "agent.metrics.network.received")}</span>
                 </div>
                 <div className="truncate text-xs font-medium tabular-nums text-primary">
-                  {formatBytes(totalDownload)}
+                  {meter ? formatTraffic(meter.current.download) : formatBytes(totalDownload)}
                 </div>
               </div>
             </div>
           </div>
         </div>
 
+        {meter && <div className="mt-3 border-t border-border/60 pt-3">
+          <TrafficUsage meter={meter} />
+        </div>}
         <div className="mt-3 flex items-center justify-between gap-3 border-t border-border/60 pt-2.5 text-[11px] text-muted-foreground">
           <span className="flex min-w-0 items-center gap-1.5" title={systemText}>
             <Server className="size-3.5 shrink-0" />

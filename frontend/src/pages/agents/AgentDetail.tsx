@@ -20,6 +20,7 @@ import { Agent } from "../../types/agents";
 import { useTranslation } from "react-i18next";
 import AgentCard from "../../components/AgentCard";
 import RenewalLine from "@/components/RenewalLine";
+import TrafficUsage from "@/components/TrafficUsage";
 import { toast } from "sonner"; // Added
 
 // 定义客户端状态颜色映射
@@ -243,6 +244,9 @@ const AgentDetail = () => {
                 </div>
               ))}
             </dl>
+            {agent.traffic && <div className="mt-5 border-t pt-4">
+              <TrafficUsage meter={agent.traffic} detail />
+            </div>}
             {agent.renewal && (
               <div className="mt-5 grid min-w-0 gap-2 border-t pt-4">
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">

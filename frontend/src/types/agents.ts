@@ -16,6 +16,7 @@ export interface AgentGeography {
  */
 
 export interface Agent extends AgentGeography {
+  traffic?: import("../../../shared/traffic").TrafficSummary | null;
   renewal?: import("../../../shared/renewal").Renewal | null;
   id: number;
   status_changed_at?: string | null;
@@ -40,6 +41,7 @@ export interface Agent extends AgentGeography {
 }
 
 export interface AgentWithLatestMetrics extends AgentGeography {
+  traffic?: import("../../../shared/traffic").TrafficSummary | null;
   renewal?: import("../../../shared/renewal").Renewal | null;
   id: number;
   name: string;
