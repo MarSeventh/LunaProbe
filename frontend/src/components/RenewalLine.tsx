@@ -36,7 +36,8 @@ export default function RenewalLine({ info, compact }: RenewalLineProps) {
     <Tooltip>
       <TooltipTrigger asChild>
         <div tabIndex={0} className={cn("flex min-w-0 items-center gap-1.5 whitespace-nowrap text-muted-foreground tabular-nums",
-          compact ? "text-[11px]" : "text-xs", compact && days !== null && urgency(days))}>
+          compact ? "text-[11px]" : "text-xs", compact && days !== null && "shrink-0",
+          compact && days !== null && urgency(days))}>
           <CalendarClock className="size-3.5 shrink-0" />
           {due && <time dateTime={due}>{compact ? countdown : due}</time>}
           {!compact && auto && <RefreshCw aria-label={t("renewal.auto")} className="size-3 shrink-0" />}

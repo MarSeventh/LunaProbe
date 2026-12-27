@@ -113,6 +113,8 @@ export const agents = sqliteTable("agents", {
     .references(() => users.id),
   status: text("status").default("inactive"),
   status_changed_at: text("status_changed_at"),
+  boot_time: int("boot_time"),
+  uptime: int("uptime"),
   created_at: text("created_at").notNull(),
   updated_at: text("updated_at").notNull(),
   hostname: text("hostname"),

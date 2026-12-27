@@ -1,5 +1,6 @@
 import { diskCapacity } from "../../../shared/disk";
 import { locationOf, locationText } from "../lib/location";
+import { agentTimes } from "../lib/uptime";
 import CountryFlag from "./CountryFlag";
 import RenewalLine from "./RenewalLine";
 import TrafficUsage from "./TrafficUsage";
@@ -26,6 +27,7 @@ import { useTranslation } from "react-i18next";
 import { AgentWithLatestMetrics, MetricHistory } from "../types";
 import { cn } from "../lib/utils";
 import { Badge } from "./ui/badge";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
 interface AgentStatusBarProps {
   latestMetric?: MetricHistory;
@@ -200,12 +202,7 @@ export default function AgentStatusBar({
   const systemLabel = distribution && /^[a-z]/i.test(distribution)
     ? distribution[0].toUpperCase() + distribution.slice(1)
     : systemText;
-  const updated = new Date(agent.updated_at);
-  const validTime = Number.isFinite(updated.getTime());
-  const updatedAt = validTime ? updated.toLocaleString(i18n.language) : "—";
-  const shortTime = validTime && updated.toDateString() === new Date().toDateString()
-    ? updated.toTimeString().slice(0, 8)
-    : validTime ? updated.toLocaleDateString(i18n.language) : "—";
+  const { bootTime, uptime, lastReport, shortReport } = agentTimes(agent, i18n.language, true);
 
   return (
     <article className={cn("surface flex min-w-0 flex-col transition-colors hover:border-primary/40", !isOnline && !isConnecting && "border-destructive/35")}>
@@ -312,14 +309,29 @@ export default function AgentStatusBar({
         </div>
         <footer className="flex min-w-0 items-center justify-between gap-2 pt-3 text-[11px] text-muted-foreground">
           <span className="flex min-w-0 items-center gap-1.5" title={systemText}>
-            <Server className="size-3.5 shrink-0" />
+            <Server className={cn("size-3.5 shrink-0", actions && agent.renewal && "@max-[17rem]:hidden")} />
             <span className="truncate">{systemLabel}</span>
           </span>
           {actions && agent.renewal && <RenewalLine info={agent.renewal} compact />}
-          <span className="flex shrink-0 items-center gap-1.5" title={t("agent.lastUpdated") + ": " + updatedAt}>
-            <Clock3 className="size-3.5" />
-            <time dateTime={validTime ? agent.updated_at : undefined}>{shortTime}</time>
-          </span>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span tabIndex={0} className="flex shrink-0 items-center gap-1.5 tabular-nums">
+                <Clock3 className="size-3.5" />
+                <span className="sr-only">{t(uptime ? "agent.uptime" : "agent.lastReport")}: </span>
+                {uptime ?? shortReport}
+              </span>
+            </TooltipTrigger>
+            <TooltipContent className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 tabular-nums">
+              {bootTime && (
+                <>
+                  <span className="text-muted-foreground">{t("agent.bootTime")}</span>
+                  <span>{bootTime}</span>
+                </>
+              )}
+              <span className="text-muted-foreground">{t("agent.lastReport")}</span>
+              <span>{lastReport}</span>
+            </TooltipContent>
+          </Tooltip>
         </footer>
       </div>
     </article>

@@ -364,8 +364,18 @@ export async function updateAgentStatusService(
 ) {
   try {
     const statusData = Array.isArray(status) ? status : [status];
+    // 使用最后一条采样的系统时钟。旧版未上报时清空旧值，避免降级后继续显示过期时长。
+    const latestSample = statusData.at(-1);
+    const now = Math.floor(Date.now() / 1000);
+    const bootTime = latestSample?.boot_time;
+    const uptime = latestSample?.uptime;
+    const hasBootTime = Number.isSafeInteger(bootTime) && bootTime > 0 && bootTime <= now;
+    // 采集不到系统时间时两个值都可能为 0，只有开机时间有效时才接受 0 秒。
+    const hasUptime = Number.isSafeInteger(uptime) && uptime <= now && (uptime > 0 || (uptime === 0 && hasBootTime));
     const report = {
       token: statusData[0]?.token,
+      boot_time: hasBootTime ? bootTime : null,
+      uptime: hasUptime ? uptime : null,
       ip_addresses: statusData[0]?.ip_addresses,
       hostname: statusData[0]?.hostname,
       os: statusData[0]?.os,

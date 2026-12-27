@@ -156,6 +156,15 @@ export async function validateSnapshot(db: D1Database, snapshot: Snapshot) {
     agentFields.sort();
     for (const row of snapshot.data.agents) row.status_changed_at = null;
   }
+  // 0018 之前没有系统开机时间和运行时长，等待新版 Agent 再次上报。
+  if (agentFields && !agentFields.includes("boot_time") && !agentFields.includes("uptime")) {
+    agentFields.push("boot_time", "uptime");
+    agentFields.sort();
+    for (const row of snapshot.data.agents) {
+      row.boot_time = null;
+      row.uptime = null;
+    }
+  }
   // 0011 补齐部分旧库缺少的监控列，并为原有站点保留默认排序。
   const monitorFields = snapshot.columns.monitors;
   if (monitorFields && snapshot.data.monitors) {
