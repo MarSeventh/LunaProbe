@@ -83,6 +83,7 @@ const enUS = {
     "notifications.channelOff": "Disabled",
     "renewal.info": "Renewal details",
     "renewal.due": "Due date",
+    "renewal.dueOn": "Due {date}",
     "renewal.provider": "Provider",
     "renewal.cycle": "Billing cycle",
     "renewal.cycle.none": "Not set",

@@ -211,13 +211,21 @@ export default function AgentStatusBar({
     ? t("agents.cores", { count: latestMetric.cpu_cores })
     : latestMetric?.cpu_model || "—";
   const systemText = [agent.os, agent.version].filter(Boolean).join(" · ") || "--";
-  const updatedAt = agent.updated_at
-    ? new Date(agent.updated_at).toLocaleString()
-    : "--";
+  // Agent 的版本格式为「发行版 版本 (内核)」，完整信息保留在提示中。
+  const distribution = agent.version?.replace(/\s+\([^()]*\)$/, "").trim();
+  const systemLabel = distribution && /^[a-z]/i.test(distribution)
+    ? distribution[0].toUpperCase() + distribution.slice(1)
+    : systemText;
+  const updated = new Date(agent.updated_at);
+  const validTime = Number.isFinite(updated.getTime());
+  const updatedAt = validTime ? updated.toLocaleString(i18n.language) : "—";
+  const shortTime = validTime && updated.toDateString() === new Date().toDateString()
+    ? updated.toTimeString().slice(0, 8)
+    : validTime ? updated.toLocaleDateString(i18n.language) : "—";
 
   return (
-    <article className={cn("surface min-w-0 transition-colors hover:border-primary/40", !isOnline && !isConnecting && "border-destructive/35")}>
-      <div className="p-4">
+    <article className={cn("surface flex min-w-0 flex-col transition-colors hover:border-primary/40", !isOnline && !isConnecting && "border-destructive/35")}>
+      <div className="@container flex flex-1 flex-col p-4">
         <div className="flex min-w-0 items-center justify-between gap-1">
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground">
@@ -302,13 +310,13 @@ export default function AgentStatusBar({
           />
         </div>
 
-        <div className="grid grid-cols-[1.15fr_1fr] gap-3">
-          <div className="min-w-0 py-1">
-            <div className="mb-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+        <div className="grid gap-1 @min-[18rem]:grid-cols-[1.15fr_1fr] @min-[18rem]:gap-3">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-1 py-1 @min-[18rem]:block">
+            <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground @min-[18rem]:mb-1">
               <Activity className="size-3.5 text-violet-500" />
               {t("agent.metrics.load.title")} · 1 / 5 / 15m
             </div>
-            <div className="flex items-center justify-between gap-1 text-xs font-medium tabular-nums">
+            <div className="flex items-center justify-between gap-2 text-xs font-medium tabular-nums @min-[18rem]:gap-1">
               <span>{formatLoad(latestMetric?.load_1)}</span>
               <span>{formatLoad(latestMetric?.load_5)}</span>
               <span>{formatLoad(latestMetric?.load_15)}</span>
@@ -338,20 +346,22 @@ export default function AgentStatusBar({
           </div>
         </div>
 
-        {meter && <div className="mt-3 border-t border-border/60 pt-3">
+        {meter && <div className="mt-3 border-y border-border/60 py-2.5">
           <TrafficUsage meter={meter} />
         </div>}
-        <div className="mt-3 flex items-center justify-between gap-3 border-t border-border/60 pt-2.5 text-[11px] text-muted-foreground">
-          <span className="flex min-w-0 items-center gap-1.5" title={systemText}>
-            <Server className="size-3.5 shrink-0" />
-            <span className="truncate">{systemText}</span>
-          </span>
-          <span className="flex shrink-0 items-center gap-1.5" title={updatedAt}>
-            <Clock3 className="size-3.5" />
-            <span className="max-w-32 truncate">{updatedAt}</span>
-          </span>
-        </div>
-        {actions && agent.renewal && <div className="mt-2.5"><RenewalLine info={agent.renewal} /></div>}
+        <footer className="mt-auto grid min-w-0 gap-2 pt-3 text-[11px] text-muted-foreground">
+          {actions && agent.renewal && <RenewalLine info={agent.renewal} compact />}
+          <div className="flex min-w-0 items-center justify-between gap-3">
+            <span className="flex min-w-0 items-center gap-1.5" title={systemText}>
+              <Server className="size-3.5 shrink-0" />
+              <span className="truncate">{systemLabel}</span>
+            </span>
+            <span className="flex shrink-0 items-center gap-1.5" title={t("agent.lastUpdated") + ": " + updatedAt}>
+              <Clock3 className="size-3.5" />
+              <time dateTime={validTime ? agent.updated_at : undefined}>{shortTime}</time>
+            </span>
+          </div>
+        </footer>
       </div>
     </article>
   );

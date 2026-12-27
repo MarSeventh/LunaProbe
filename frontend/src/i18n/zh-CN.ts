@@ -83,6 +83,7 @@ const zhCN = {
     "notifications.channelOff": "已停用",
     "renewal.info": "续费信息",
     "renewal.due": "到期日期",
+    "renewal.dueOn": "{date} 到期",
     "renewal.provider": "服务商",
     "renewal.cycle": "计费周期",
     "renewal.cycle.none": "未设置",
