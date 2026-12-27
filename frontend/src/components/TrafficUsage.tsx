@@ -37,7 +37,7 @@ export default function TrafficUsage({ agentId, meter, total, detail }: TrafficU
   const quota = monthly?.quota;
   const percent = quota ? used / quota * 100 : 0;
   const percentLabel = usagePercent(percent);
-  const color = percent >= 100 ? "text-destructive" : percent >= 80 ? "text-amber-700 dark:text-amber-400" : "text-primary";
+  const alertColor = percent >= 100 ? "text-destructive" : percent >= 80 ? "text-amber-700 dark:text-amber-400" : null;
   const remaining = quota ? t(used > quota ? "traffic.over" : "traffic.left", { amount: formatTraffic(Math.abs(quota - used)) }) : "";
   const label = t(monthly ? "traffic.title" : "traffic.total");
   const shortLabel = t(monthly ? "traffic.monthShort" : "traffic.totalShort");
@@ -68,21 +68,21 @@ export default function TrafficUsage({ agentId, meter, total, detail }: TrafficU
           <strong className="text-[13px] font-semibold @max-[18rem]:text-xs">{amounts ? formatTraffic(used) : "—"}</strong>
           {quota != null && <span className="text-muted-foreground"> / {formatTraffic(quota)}</span>}
         </span>
-        {quota != null && <span title={remaining} className={cn("ml-auto font-semibold", color)}>{percentLabel}</span>}
+        {quota != null && <span title={remaining} className={cn("ml-auto font-semibold", alertColor ?? "text-primary")}>{percentLabel}</span>}
       </div>
       {quota != null ? (
         <progress title={remaining} aria-label={label} aria-valuetext={percentLabel + " · " + remaining}
           max={quota} value={Math.min(used, quota)}
           className={cn(
-            "h-1 w-full appearance-none overflow-hidden rounded-full bg-border/80 [&::-webkit-progress-bar]:bg-transparent",
+            "h-[3px] w-full appearance-none overflow-hidden rounded-full bg-border/80 [&::-webkit-progress-bar]:bg-transparent",
             "[&::-webkit-progress-value]:bg-current [&::-moz-progress-bar]:bg-current",
             used > 0 && "[&::-webkit-progress-value]:min-w-0.5 [&::-moz-progress-bar]:min-w-0.5",
-            color,
+            alertColor ?? "text-primary/55",
           )} />
       ) : (
-        <div title={t("traffic.split")} className="h-1 overflow-hidden rounded-full bg-border/80">
+        <div title={t("traffic.split")} className="h-[3px] overflow-hidden rounded-full bg-border/80">
           {amounts && combined > 0 && (
-            <svg className="block h-full w-full" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">
+            <svg className="block h-full w-full opacity-45" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">
               <rect width={uploadShare} height="1" className="fill-sky-500" />
               <rect x={uploadShare} width={100 - uploadShare} height="1" className="fill-emerald-500" />
             </svg>
